@@ -11,54 +11,48 @@
 <body>
   <header class="masthead">
     <div class="brand"><span aria-hidden="true">✦</span> Imagemeditor</div>
-    <a id="download" class="button secondary" download="imagem-editada.png" hidden>Baixar PNG ↓</a>
+    <button id="export" class="button primary" type="button" disabled>Baixar revisão ↓</button>
   </header>
   <main>
     <div class="intro">
-      <h1>Editor de imagens com IA</h1>
-      <p>Carregue uma imagem e descreva o que deseja alterar.</p>
+      <h1>Revisão de imagem</h1>
+      <p>Abra a imagem e as marcações do ChatGPT. Clique nas regiões que você quer ajustar.</p>
     </div>
     <div class="workspace">
-      <section class="canvas" aria-label="Prévia da imagem">
+      <section class="canvas" aria-label="Imagem e marcações">
         <div class="canvas-toolbar">
-          <span>Prévia</span>
-          <div class="views" role="group" aria-label="Versão exibida">
-            <button id="view-original" type="button" aria-pressed="true" disabled>Original</button>
-            <button id="view-edited" type="button" aria-pressed="false" disabled>Editada</button>
-          </div>
-        </div>
-        <div id="stage" class="stage">
-          <label id="drop-zone" class="drop-zone" for="image">
-            <span class="upload-symbol" aria-hidden="true">↑</span>
-            <strong>Carregar imagem</strong>
-            <span>Arraste aqui ou clique para selecionar</span>
-            <small>PNG, JPEG ou WebP · até 10 MB</small>
+          <label class="button secondary file-button">Abrir imagem
+            <input id="image" class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp">
           </label>
-          <img id="preview" alt="" hidden>
+          <label class="button secondary file-button">Abrir marcações ou revisão
+            <input id="project" class="visually-hidden" type="file" accept="application/json,.json">
+          </label>
+        </div>
+        <div class="stage">
+          <div id="empty">Abra uma imagem PNG, JPEG ou WebP.</div>
+          <div id="picture" hidden>
+            <img id="preview" alt="Imagem original em revisão">
+            <div id="markers" aria-label="Regiões da imagem"></div>
+          </div>
         </div>
         <div class="canvas-footer">
           <span id="filename">Nenhuma imagem carregada</span>
-          <button id="replace" class="text-button" type="button" hidden>Trocar imagem</button>
+          <span id="counter"></span>
         </div>
       </section>
-      <form id="editor" class="controls">
-        <h2>Ajustes</h2>
-        <input type="file" id="image" name="image" accept="image/png,image/jpeg,image/webp" class="visually-hidden" aria-label="Carregar imagem">
-        <label for="prompt">O que você quer mudar?</label>
-        <textarea id="prompt" name="prompt" maxlength="2000" rows="6" required placeholder="Ex.: troque o fundo por um estúdio claro e mantenha o produto intacto."></textarea>
-        <label for="size">Formato da saída</label>
-        <select id="size" name="size">
-          <option value="auto">Automático</option>
-          <option value="1024x1024">Quadrado · 1:1</option>
-          <option value="1024x1536">Retrato · 2:3</option>
-          <option value="1536x1024">Paisagem · 3:2</option>
-        </select>
-        <button id="submit" class="button primary" type="submit" disabled><span aria-hidden="true">✦</span><span id="submit-label">Editar com IA</span></button>
-        <button id="reuse" class="button secondary" type="button" hidden>Usar resultado como base</button>
-        <p id="configuration" class="notice" hidden></p>
-        <p id="status" role="status" aria-live="polite"></p>
-      </form>
+      <section class="controls" aria-labelledby="elements-heading">
+        <h2 id="elements-heading">Elementos</h2>
+        <p id="empty-elements">Importe as marcações para começar.</p>
+        <div id="elements" aria-label="Lista de elementos"></div>
+        <div id="details" hidden>
+          <h3 id="element-name"></h3>
+          <p id="element-description" hidden></p>
+          <label for="instruction">O que deve mudar?</label>
+          <textarea id="instruction" maxlength="2000" rows="5" placeholder="Ex.: substitua o título por “Ofertas de dezembro”."></textarea>
+        </div>
+      </section>
     </div>
+    <p id="status" role="status" aria-live="polite"></p>
   </main>
 </body>
 </html>

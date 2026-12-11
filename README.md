@@ -1,19 +1,44 @@
 # Imagemeditor
 
-Editor web de imagens por instrução de texto. Carregue um arquivo PNG, JPEG ou WebP de até 10 MB, descreva a alteração e escolha o formato da saída. Compare o original com a edição, baixe o PNG ou use o resultado como base para a próxima edição.
+App local para revisar imagens geradas no ChatGPT. O ChatGPT identifica os elementos e fornece as coordenadas. O app mostra essas regiões como áreas clicáveis e guarda suas instruções no arquivo de revisão que você baixa.
 
 ## Executar
 
-Requer Node.js 22 ou superior. O projeto não tem dependências npm.
+Com Node.js 22 ou superior, rode `npm start` na pasta do projeto e abra http://127.0.0.1:3000. Não é preciso instalar dependências nem configurar uma chave de API. A imagem e o JSON são lidos pelo navegador. Baixe a revisão antes de fechar a página para guardar as anotações.
 
-1. Copie `.env.example` para `.env` e preencha `OPENAI_API_KEY`. A chave fica no servidor.
-2. Execute `npm start`.
-3. Abra http://127.0.0.1:3000 no mesmo computador.
+## Revisar uma imagem
 
-O servidor envia a imagem e a instrução para a API de edição de imagens da OpenAI. O modelo padrão é `gpt-image-1.5` e pode ser alterado com `OPENAI_IMAGE_MODEL`. A API pode gerar custos na conta associada à chave. Os arquivos ficam apenas na memória durante a requisição e as prévias permanecem no navegador até recarregar a página.
+1. Gere a imagem no ChatGPT e salve o arquivo. Na mesma conversa, peça o JSON de marcações usando o exemplo abaixo. Se necessário, anexe o arquivo que você salvou.
+2. No app, abra a imagem e o JSON. Clique nas regiões destacadas ou selecione seus nomes na lista de elementos.
+3. Escreva a alteração desejada em cada elemento. Deixe em branco os que devem permanecer como estão.
+4. Clique em **Baixar revisão**. Anexe a imagem original e o JSON exportado no ChatGPT e solicite a versão revisada. Você também pode reabrir esse JSON no app para continuar anotando.
 
-## Hospedar em um servidor
+### Pedido de marcação para o ChatGPT
 
-Execute `npm start` com um gerenciador de processos. Para uso remoto, configure HTTPS em um proxy reverso e mantenha o Node atrás dele. Use `EDITOR_PASSWORD` com uma senha forte para habilitar a autenticação HTTP Basic. O usuário é `editor`. Defina `HOST=0.0.0.0` somente se o proxy ou a plataforma precisar acessar o Node pela rede. O servidor exige senha nesse caso quando a chave de IA está configurada. Configure o proxy para receber requisições de pelo menos 11 MB e aguardar até 5 minutos pela resposta.
+> Analise a imagem que acabamos de gerar e crie um arquivo JSON de marcações para o Imagemeditor. Identifique os elementos que podem ser revisados. Para cada elemento, use um ID único, um nome curto e um retângulo com coordenadas percentuais relativas à imagem inteira. Siga este formato e calcule as coordenadas olhando para a imagem real.
 
-Rode `npm run check` para verificar a sintaxe dos scripts.
+```json
+{
+  "version": 1,
+  "image": "minha-imagem.png",
+  "elements": [
+    {
+      "id": "titulo",
+      "label": "Título principal",
+      "description": "Texto no topo do anúncio",
+      "x": 12,
+      "y": 8,
+      "width": 76,
+      "height": 18
+    }
+  ]
+}
+```
+
+O canto superior esquerdo é `(0, 0)`. Os valores vão de 0 a 100. `width` e `height` são as dimensões do retângulo, em percentuais da imagem. `image` e `description` são opcionais. Se você incluir `image`, use o nome do arquivo que será aberto no app.
+
+### Pedido de revisão para o ChatGPT
+
+> Use a imagem original anexada e o JSON de revisão. Aplique as instruções do campo `instruction` apenas aos elementos em que esse campo esteja preenchido. Use os nomes e retângulos do JSON para localizar cada elemento. Preserve o restante da imagem tanto quanto possível. Gere e devolva a imagem revisada.
+
+Em uma nova rodada, peça as marcações com base na nova imagem, pois os elementos podem ter mudado de posição.

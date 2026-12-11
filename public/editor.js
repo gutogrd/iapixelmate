@@ -1,23 +1,18 @@
 const byId = (id) => document.getElementById(id);
-const form = byId('editor');
-const input = byId('image');
-const prompt = byId('prompt');
-const size = byId('size');
-const stage = byId('stage');
+const imageInput = byId('image');
+const projectInput = byId('project');
 const preview = byId('preview');
-const submit = byId('submit');
-const replace = byId('replace');
-const reuse = byId('reuse');
-const download = byId('download');
-const originalView = byId('view-original');
-const editedView = byId('view-edited');
-const supported = new Set(['image/png', 'image/jpeg', 'image/webp']);
-const maxBytes = 10 * 1024 * 1024;
+const markers = byId('markers');
+const elements = byId('elements');
+const instruction = byId('instruction');
+const exportButton = byId('export');
+const imageTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
-let original;
-let result;
-let configured = false;
-let busy = false;
+let image;
+let project;
+let selectedId;
+let imageRequest = 0;
+let projectRequest = 0;
 
 function report(message, error = false) {
   const status = byId('status');
@@ -25,134 +20,181 @@ function report(message, error = false) {
   status.dataset.error = error;
 }
 
-function renderControls() {
-  submit.disabled = busy || !configured || !original || !prompt.value.trim();
-  byId('submit-label').textContent = busy ? 'Aguarde…' : 'Editar com IA';
-  input.disabled = busy;
-  replace.disabled = busy;
-  prompt.disabled = busy;
-  size.disabled = busy;
-  reuse.disabled = busy;
-  originalView.disabled = !original;
-  editedView.disabled = !result;
-  byId('drop-zone').hidden = Boolean(original);
-  replace.hidden = !original;
-  reuse.hidden = !result;
-  download.hidden = !result;
-  if (result) download.href = result.url;
-  else download.removeAttribute('href');
+function parseProject(data) {
+  if (data?.version !== 1 || !Array.isArray(data.elements) || data.elements.length < 1 || data.elements.length > 100) {
+    throw new Error('Use um JSON da versão 1 com 1 a 100 elementos.');
+  }
+  if (data.image !== undefined && (typeof data.image !== 'string' || !data.image.trim() || data.image.length > 255)) {
+    throw new Error('Informe um nome de arquivo de imagem válido.');
+  }
+  const ids = new Set();
+  const entries = data.elements.map((item, index) => {
+    const { id, label, x, y, width, height, description = '', instruction: note = '' } = item ?? {};
+    const coordinates = [x, y, width, height];
+    const validArea = coordinates.every((value) => Number.isFinite(value) && value >= 0 && value <= 100)
+      && width > 0 && height > 0 && x + width <= 100 && y + height <= 100;
+    if (typeof id !== 'string' || !id.trim() || id.length > 100 || ids.has(id)
+      || typeof label !== 'string' || !label.trim() || label.length > 120
+      || typeof description !== 'string' || description.length > 500
+      || typeof note !== 'string' || note.length > 2000 || !validArea) {
+      throw new Error('O elemento ' + (index + 1) + ' tem campos ou coordenadas inválidos.');
+    }
+    ids.add(id);
+    return { id, label, description, x, y, width, height, instruction: note };
+  });
+  return { version: 1, image: data.image, elements: entries };
 }
 
-function show(edited = false) {
-  const image = edited ? result : original;
-  if (!image) return;
-  preview.src = image.url;
-  preview.alt = edited ? 'Imagem editada' : 'Imagem original';
-  preview.hidden = false;
-  originalView.setAttribute('aria-pressed', String(!edited));
-  editedView.setAttribute('aria-pressed', String(edited));
+function selected() {
+  return project?.elements.find((element) => element.id === selectedId);
 }
 
-async function selectImage(file) {
-  if (!file || busy) return;
-  if (!supported.has(file.type) || !file.size || file.size > maxBytes) {
-    report('Selecione um arquivo PNG, JPEG ou WebP de até 10 MB.', true);
+function updateCount() {
+  const count = project?.elements.filter((element) => element.instruction.trim()).length ?? 0;
+  exportButton.disabled = !image || !count;
+  byId('counter').textContent = project ? count + ' de ' + project.elements.length + ' anotados' : '';
+  elements.querySelectorAll('button').forEach((button, index) => {
+    const annotated = Boolean(project.elements[index].instruction.trim());
+    button.querySelector('small').textContent = annotated ? 'Anotado' : '';
+  });
+}
+
+function select(id) {
+  selectedId = id;
+  const element = selected();
+  byId('details').hidden = !element;
+  for (const button of [...markers.children, ...elements.children]) {
+    button.setAttribute('aria-pressed', String(button.dataset.id === id));
+  }
+  if (!element) return;
+  byId('element-name').textContent = element.label;
+  byId('element-description').textContent = element.description;
+  byId('element-description').hidden = !element.description;
+  instruction.value = element.instruction;
+}
+
+function makeButton(element, index, isMarker) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.id = element.id;
+  button.title = element.label;
+  button.addEventListener('click', () => {
+    select(element.id);
+    instruction.focus({ preventScroll: !isMarker });
+  });
+  const badge = document.createElement('span');
+  badge.className = 'number';
+  badge.textContent = index + 1;
+  badge.setAttribute('aria-hidden', 'true');
+  button.append(badge);
+  return button;
+}
+
+function render() {
+  markers.replaceChildren();
+  elements.replaceChildren();
+  byId('empty-elements').hidden = Boolean(project);
+  project?.elements.forEach((element, index) => {
+    const marker = makeButton(element, index, true);
+    marker.className = 'marker';
+    marker.setAttribute('aria-label', element.label);
+    marker.style.left = element.x + '%';
+    marker.style.top = element.y + '%';
+    marker.style.width = element.width + '%';
+    marker.style.height = element.height + '%';
+    markers.append(marker);
+
+    const entry = makeButton(element, index, false);
+    entry.className = 'element';
+    const title = document.createElement('span');
+    title.textContent = element.label;
+    entry.append(title, document.createElement('small'));
+    elements.append(entry);
+  });
+  select(selectedId);
+  updateCount();
+}
+
+function reportPair(message) {
+  if (image && project?.image && project.image !== image.name) {
+    report('As marcações indicam “' + project.image + '”. Confira se você abriu a imagem correspondente.', true);
     return;
   }
-  busy = true;
-  renderControls();
+  report(message);
+}
+
+imageInput.addEventListener('change', async () => {
+  const file = imageInput.files[0];
+  imageInput.value = '';
+  if (!file) return;
+  const request = ++imageRequest;
+  if (!imageTypes.has(file.type) || !file.size || file.size > 30 * 1024 * 1024) {
+    return report('Escolha uma imagem PNG, JPEG ou WebP de até 30 MB.', true);
+  }
+
   const url = URL.createObjectURL(file);
   try {
     const candidate = new Image();
     candidate.src = url;
     await candidate.decode();
-    if (original) URL.revokeObjectURL(original.url);
-    if (result) URL.revokeObjectURL(result.url);
-    original = { file, url };
-    result = undefined;
-    byId('filename').textContent = file.name;
-    show();
-    report('');
   } catch {
     URL.revokeObjectURL(url);
-    report('Não foi possível abrir esta imagem.', true);
-  } finally {
-    busy = false;
-    renderControls();
+    if (request === imageRequest) report('Não foi possível abrir a imagem.', true);
+    return;
   }
-}
-
-input.addEventListener('change', () => {
-  const file = input.files[0];
-  input.value = '';
-  void selectImage(file);
-});
-replace.addEventListener('click', () => input.click());
-reuse.addEventListener('click', () => {
-  const file = new File([result.blob], 'imagem-editada.png', { type: 'image/png' });
-  void selectImage(file);
-});
-originalView.addEventListener('click', () => show());
-editedView.addEventListener('click', () => show(true));
-prompt.addEventListener('input', renderControls);
-
-stage.addEventListener('dragover', (event) => {
-  event.preventDefault();
-  if (!busy) stage.classList.add('dragging');
-});
-stage.addEventListener('dragleave', (event) => {
-  if (!stage.contains(event.relatedTarget)) stage.classList.remove('dragging');
-});
-stage.addEventListener('drop', (event) => {
-  event.preventDefault();
-  stage.classList.remove('dragging');
-  void selectImage(event.dataTransfer.files[0]);
+  if (request !== imageRequest) return URL.revokeObjectURL(url);
+  if (image) URL.revokeObjectURL(image.url);
+  image = { name: file.name, url };
+  preview.src = url;
+  byId('filename').textContent = file.name;
+  byId('picture').hidden = false;
+  byId('empty').hidden = true;
+  updateCount();
+  reportPair(project ? '' : 'Agora abra o JSON com as marcações do ChatGPT.');
 });
 
-form.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  if (submit.disabled) return;
-  const body = new FormData();
-  body.set('image', original.file);
-  body.set('prompt', prompt.value.trim());
-  body.set('size', size.value);
-  busy = true;
-  renderControls();
-  report('Editando imagem. Isso pode levar alguns minutos…');
+projectInput.addEventListener('change', async () => {
+  const file = projectInput.files[0];
+  projectInput.value = '';
+  if (!file) return;
+  const request = ++projectRequest;
   try {
-    const response = await fetch('/api/edit', {
-      method: 'POST',
-      headers: { 'X-Image-Editor': '1' },
-      body,
-    });
-    if (!response.ok) {
-      const details = await response.json().catch(() => ({}));
-      throw new Error(details.error || 'O servidor não concluiu a edição.');
+    if (file.size > 1024 * 1024) throw new Error('O JSON deve ter até 1 MB.');
+    const text = await file.text();
+    if (request !== projectRequest) return;
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new Error('O arquivo selecionado não é um JSON válido.');
     }
-    const blob = await response.blob();
-    if (blob.type !== 'image/png' || !blob.size) throw new Error('O servidor não retornou uma imagem válida.');
-    if (result) URL.revokeObjectURL(result.url);
-    result = { blob, url: URL.createObjectURL(blob) };
-    show(true);
-    report('Edição concluída.');
+    project = parseProject(data);
+    selectedId = undefined;
+    render();
+    reportPair(image ? '' : 'Agora abra a imagem que corresponde às marcações.');
   } catch (error) {
-    report(error.message || 'Não foi possível concluir a edição.', true);
-  } finally {
-    busy = false;
-    renderControls();
+    if (request === projectRequest) report(error.message, true);
   }
 });
 
-const configuration = byId('configuration');
-try {
-  const response = await fetch('/api/status');
-  if (!response.ok) throw new Error();
-  configured = (await response.json()).configured;
-  if (!configured) {
-    configuration.textContent = 'A edição com IA fica disponível quando o servidor é configurado.';
-    configuration.hidden = false;
-  }
-} catch {
-  report('Não foi possível conectar ao servidor. Recarregue a página para tentar novamente.', true);
-}
-renderControls();
+instruction.addEventListener('input', () => {
+  const element = selected();
+  if (!element) return;
+  element.instruction = instruction.value;
+  updateCount();
+});
+
+exportButton.addEventListener('click', () => {
+  const data = {
+    ...project,
+    image: image.name,
+    elements: project.elements.map((element) => ({ ...element, instruction: element.instruction.trim() })),
+  };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = image.name.replace(/\.[^.]+$/, '') + '-revisao.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  reportPair('Anexe o JSON e a imagem original no ChatGPT para solicitar a revisão.');
+});
