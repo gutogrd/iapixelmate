@@ -1,0 +1,147 @@
+import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+
+const keyPattern = /^PM-[A-Za-z0-9_-]{22}$/;
+const projectPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*-[a-f0-9]{16}$/;
+const maxImageBytes = 30 * 1024 * 1024;
+const maxJsonBytes = 1024 * 1024;
+const extensions = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+const [command, ...args] = process.argv.slice(2);
+
+function imageType(bytes) {
+  if (bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
+  if (bytes.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) return 'image/jpeg';
+  if (bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+}
+
+async function readLimited(path, limit) {
+  const info = await stat(path);
+  if (!info.isFile() || info.size > limit) throw new Error('O arquivo excede o tamanho permitido ou não é um arquivo regular.');
+  const bytes = await readFile(path);
+  if (bytes.length > limit) throw new Error('O arquivo excede o tamanho permitido.');
+  return bytes;
+}
+
+function localOrigin() {
+  const url = new URL(process.env.PIXELMATE_URL || 'http://127.0.0.1:3000');
+  if (!['http:', 'https:'].includes(url.protocol) || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+    || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error('Use um endereço local do IA Pixelmate no mesmo ambiente de execução.');
+  }
+  return url.origin;
+}
+
+async function api(path, { key, headers, ...options } = {}) {
+  const response = await fetch(localOrigin() + path, {
+    ...options,
+    redirect: 'error',
+    signal: AbortSignal.timeout(20_000),
+    headers: {
+      'X-Pixelmate': '1',
+      ...(key ? { Authorization: 'Bearer ' + key } : {}),
+      ...headers,
+    },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.error || 'O editor retornou HTTP ' + response.status + '.');
+  }
+  return response;
+}
+
+function projectLink(projectId) {
+  if (projectId && !projectPattern.test(projectId)) throw new Error('ID de projeto inválido.');
+  const openPath = projectId ? '/?projeto=' + projectId : '/';
+  return { openPath, url: localOrigin() + openPath };
+}
+
+async function openEditor([projectId]) {
+  const link = projectLink(projectId);
+  await api(projectId ? '/api/projetos/' + projectId : '/api/projetos');
+  return link;
+}
+
+async function sendImage([path, mappingPath]) {
+  const bytes = await readLimited(path, maxImageBytes);
+  const type = imageType(bytes);
+  if (!type) throw new Error('Escolha uma imagem PNG, JPEG ou WebP.');
+  const mapping = mappingPath
+    ? JSON.parse((await readLimited(mappingPath, maxJsonBytes)).toString('utf8'))
+    : { version: 1, elements: [] };
+  const image = basename(path);
+  const body = new FormData();
+  body.set('image', new Blob([bytes], { type }), image);
+  body.set('review', JSON.stringify({ ...mapping, image }));
+  const { projectId } = await (await api('/api/projetos', { method: 'POST', body })).json();
+  if (!projectPattern.test(projectId)) throw new Error('O servidor não devolveu um ID de projeto válido.');
+  return { projectId, ...projectLink(projectId) };
+}
+
+async function pending([projectId]) {
+  if (projectId && !projectPattern.test(projectId)) throw new Error('ID de projeto inválido.');
+  const { projects } = await (await api('/api/projetos')).json();
+  const selected = projectId ? projects.filter((project) => project.id === projectId) : projects;
+  if (projectId && !selected.length) throw new Error('Projeto não encontrado.');
+  const revisions = selected.flatMap((project) => project.versions.filter((version) => !version.applied).map((version) => ({
+    projectId: project.id,
+    project: project.name,
+    image: version.review.image,
+    date: version.date,
+    key: version.key,
+  })));
+  revisions.sort((a, b) => b.date.localeCompare(a.date));
+  return { pending: revisions };
+}
+
+async function readRevision([key]) {
+  if (!keyPattern.test(key)) throw new Error('Informe uma chave PM válida.');
+  const [metadata, image] = await Promise.all([
+    api('/api/revisoes', { key }),
+    api('/api/revisoes/imagem', { key }),
+  ]);
+  const review = await metadata.json();
+  const bytes = Buffer.from(await image.arrayBuffer());
+  const type = imageType(bytes);
+  if (!type || bytes.length > maxImageBytes) throw new Error('O original não é uma imagem aceitável.');
+  const directory = await mkdtemp(join(tmpdir(), 'ia-pixelmate-'));
+  const original = join(directory, 'original.' + extensions[type]);
+  const reviewFile = join(directory, 'revisao.json');
+  await Promise.all([
+    writeFile(original, bytes, { mode: 0o600 }),
+    writeFile(reviewFile, JSON.stringify(review, null, 2) + '\n', { mode: 0o600 }),
+  ]);
+  return { original, reviewFile, review };
+}
+
+async function returnImage([key, path]) {
+  if (!keyPattern.test(key)) throw new Error('Informe uma chave PM válida.');
+  const bytes = await readLimited(path, maxImageBytes);
+  const type = imageType(bytes);
+  if (!type) throw new Error('Escolha uma imagem PNG, JPEG ou WebP.');
+  const metadata = await api('/api/revisoes', { key });
+  const projectId = metadata.headers.get('X-Pixelmate-Project');
+  await metadata.body?.cancel();
+  await api('/api/revisoes/resultado', { method: 'POST', key, headers: { 'Content-Type': type }, body: bytes });
+  await api('/api/revisoes/resultado', { method: 'HEAD', key });
+  return { ready: true, ...projectLink(projectId) };
+}
+
+const commands = {
+  abrir: { min: 0, max: 1, run: openEditor },
+  enviar: { min: 1, max: 2, run: sendImage },
+  pendencias: { min: 0, max: 1, run: pending },
+  ler: { min: 1, max: 1, run: readRevision },
+  devolver: { min: 2, max: 2, run: returnImage },
+};
+try {
+  const selected = Object.hasOwn(commands, command) && commands[command];
+  if (!selected || args.length < selected.min || args.length > selected.max) {
+    throw new Error('Use: abrir [projeto], enviar <imagem> [marcações], pendencias [projeto], ler <chave> ou devolver <chave> <imagem>.');
+  }
+  console.log(JSON.stringify(await selected.run(args)));
+} catch (error) {
+  const message = error.message === 'fetch failed' ? 'O IA Pixelmate local não respondeu. Confira se o app está rodando.' : error.message;
+  console.error(message);
+  process.exitCode = 1;
+}

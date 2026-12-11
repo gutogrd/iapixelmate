@@ -1,0 +1,6 @@
+interface:
+  display_name: "IA Pixelmate"
+  short_description: "Abra o editor e aplique revisões de imagem"
+  default_prompt: "Use o IA Pixelmate para enviar ou revisar esta imagem."
+policy:
+  allow_implicit_invocation: true

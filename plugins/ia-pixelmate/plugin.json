@@ -1,0 +1,27 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "ia-pixelmate",
+  "version": "1.0.0",
+  "description": "Abra o IA Pixelmate, envie imagens com regiões clicáveis e aplique revisões de imagens no ambiente local.",
+  "keywords": ["imagem", "edição", "revisão", "pixelmate"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "IA Pixelmate",
+        "shortDescription": "Revise imagens no editor local",
+        "longDescription": "Envie imagens e marcações ao IA Pixelmate, leia as instruções de revisão selecionadas e devolva o resultado ao histórico do projeto.",
+        "category": "Design",
+        "developerName": "IA Pixelmate",
+        "capabilities": ["Read", "Write"],
+        "brandColor": "#37B5A4",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png",
+        "defaultPrompt": [
+          "Abra o IA Pixelmate.",
+          "Gere uma imagem e envie para o IA Pixelmate com marcações.",
+          "Aplique a revisão pendente do IA Pixelmate e devolva a imagem ao projeto."
+        ]
+      }
+    }
+  }
+}

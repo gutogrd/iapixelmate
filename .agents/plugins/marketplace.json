@@ -1,0 +1,12 @@
+{
+  "name": "ia-pixelmate-local",
+  "interface": { "displayName": "IA Pixelmate Local" },
+  "plugins": [
+    {
+      "name": "ia-pixelmate",
+      "source": { "source": "local", "path": "./plugins/ia-pixelmate" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Design"
+    }
+  ]
+}

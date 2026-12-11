@@ -10,6 +10,10 @@ O editor abre em modo escuro com a imagem de teste Café da Serra. Clique em uma
 
 A interface usa a marca, a tipografia e o teal do [design system do GC Hub](https://github.com/gutogrd/design-sys/tree/main/gc-hub), sobre superfícies pretas.
 
+## Plugin IA Pixelmate
+
+O projeto inclui um [plugin local para ChatGPT Desktop e Codex](plugins/ia-pixelmate/README.md). Ele pode ser escolhido automaticamente em pedidos de edição compatíveis ou invocado explicitamente por menção.
+
 ## Revisar uma imagem
 
 ### Abrir pelo ChatGPT
