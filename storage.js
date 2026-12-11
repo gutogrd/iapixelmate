@@ -8,7 +8,7 @@ const data = resolve(process.env.PIXELMATE_DATA_DIR || process.env.REVIEW_DIR
   || fileURLToPath(new URL('../ia-pixelmate-dados', import.meta.url)));
 const projects = join(data, 'projetos');
 export const keyPattern = /^PM-[A-Za-z0-9_-]{22}$/;
-const projectPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*-[a-f0-9]{16}$/;
+export const projectPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*-[a-f0-9]{16}$/;
 const extensions = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 
 export function imageType(buffer) {
@@ -61,6 +61,75 @@ function versionPath(id, key) {
   return join(projectPath(id), 'versoes', key);
 }
 
+async function requireProject(id) {
+  if (projectPattern.test(id) && await optional(() => readJson(join(projectPath(id), 'projeto.json')))) return;
+  const error = new Error('Projeto não encontrado.');
+  error.code = 'ENOENT';
+  throw error;
+}
+
+export async function createDraftProject(review, image) {
+  const id = slug(review.image) + '-' + token();
+  const date = new Date().toISOString();
+  await mkdir(projects, { recursive: true, mode: 0o700 });
+  const draft = await mkdtemp(join(projects, '.projeto-'));
+  try {
+    const filename = 'entrada.' + extensions[imageType(image)];
+    await writeFile(join(draft, filename), image, { mode: 0o600 });
+    await writeJson(join(draft, 'projeto.json'), { id, name: review.image, createdAt: date, entrance: filename });
+    await writeJson(join(draft, 'rascunho.json'), { review, source: null });
+    await mkdir(join(draft, 'versoes'), { mode: 0o700 });
+    await rename(draft, projectPath(id));
+  } finally {
+    await rm(draft, { recursive: true, force: true });
+  }
+  return { projectId: id, openPath: '/?projeto=' + id };
+}
+
+export async function readDraftEntrance(id) {
+  await requireProject(id);
+  const { entrance } = await readJson(join(projectPath(id), 'projeto.json'));
+  if (!Object.values(extensions).some((extension) => entrance === 'entrada.' + extension)) {
+    const error = new Error('Imagem de entrada não disponível.');
+    error.code = 'ENOENT';
+    throw error;
+  }
+  return readFile(join(projectPath(id), entrance));
+}
+
+export async function readDraft(id) {
+  await requireProject(id);
+  const stored = await optional(() => readJson(join(projectPath(id), 'rascunho.json')));
+  if (stored) return stored;
+  const { key, source } = await readJson(join(projectPath(id), 'ativa.json'));
+  const review = JSON.parse(await readReview({ path: versionPath(id, key) }));
+  if (source === 'resultado') {
+    const filename = await resultFile({ path: versionPath(id, key) });
+    review.image = review.image.replace(/\.[^.]+$/, '') + '-revisada.' + filename.split('.').at(-1);
+    review.elements = [];
+    review.generalInstruction = '';
+  }
+  return { review, source: { key, kind: source } };
+}
+
+export async function saveDraft(id, review, source) {
+  await requireProject(id);
+  if (source) {
+    const path = versionPath(id, source.key);
+    await readJson(join(path, 'versao.json'));
+    if (source.kind === 'resultado') await resultFile({ path });
+    else if (source.kind !== 'original') throw new Error('Origem do rascunho inválida.');
+  } else {
+    const { entrance } = await readJson(join(projectPath(id), 'projeto.json'));
+    if (!entrance) {
+      const error = new Error('Imagem de entrada não disponível.');
+      error.code = 'ENOENT';
+      throw error;
+    }
+  }
+  return writeJson(join(projectPath(id), 'rascunho.json'), { review, source });
+}
+
 async function ensureProject(id, review, date) {
   const path = projectPath(id);
   await mkdir(join(path, 'versoes'), { recursive: true, mode: 0o700 });
@@ -89,11 +158,7 @@ async function putVersion(id, key, review, image, date) {
 export async function saveRevision(review, image, id) {
   const date = new Date().toISOString();
   if (id) {
-    if (!projectPattern.test(id) || !(await optional(() => readJson(join(projectPath(id), 'projeto.json'))))) {
-      const error = new Error('Projeto não encontrado.');
-      error.code = 'ENOENT';
-      throw error;
-    }
+    await requireProject(id);
   } else {
     id = slug(review.image) + '-' + token();
     await ensureProject(id, review, date);
@@ -177,11 +242,12 @@ export async function listProjects() {
       const applied = Boolean(await optional(() => resultFile(version)));
       return { key, date, applied, review };
     }));
-    if (!versions.length) return;
+    if (!versions.length && !metadata.entrance) return;
     versions.sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
     return { ...metadata, active, versions };
   }));
-  return all.filter(Boolean).sort((a, b) => b.versions.at(-1).date.localeCompare(a.versions.at(-1).date));
+  return all.filter(Boolean).sort((a, b) =>
+    (b.versions.at(-1)?.date || b.createdAt).localeCompare(a.versions.at(-1)?.date || a.createdAt));
 }
 
 export async function migrateLegacy() {

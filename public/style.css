@@ -65,8 +65,9 @@ h1 { margin: 0; font-size: clamp(32px, 4.8vw, 60px); line-height: 1.03; font-wei
   background: var(--surface-200);
 }
 .review-summary p { margin: 2px 0 0; font-size: 13px; color: var(--text-muted); }
-.review-footer #status { flex-basis: 100%; margin: 0; }
-.review-footer #status:empty { display: none; }
+.review-footer :is(#status, #draft-status) { flex-basis: 100%; margin: 0; color: var(--text-muted); font-size: 13px; }
+.review-footer :is(#status, #draft-status):empty { display: none; }
+.canvas-footer #image-download { text-decoration: none; }
 #chat-request { margin-top: var(--space-2); }
 .history-panel {
   grid-area: history;

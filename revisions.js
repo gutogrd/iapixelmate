@@ -2,8 +2,8 @@ import { parseProject, reviewSelection } from './public/project.js';
 
 import { readFile } from 'node:fs/promises';
 import {
-  activateVersion, findVersion, imageType, keyPattern, listProjects, migrateLegacy,
-  readOriginal, readReview, resultFile, saveResult, saveRevision,
+  activateVersion, createDraftProject, findVersion, imageType, keyPattern, listProjects, migrateLegacy, projectPattern,
+  readDraft, readDraftEntrance, readOriginal, readReview, resultFile, saveDraft, saveResult, saveRevision,
 } from './storage.js';
 
 const maxImage = 30 * 1024 * 1024;
@@ -28,7 +28,7 @@ async function requestBytes(request, limit) {
   return Buffer.concat(chunks, length);
 }
 
-async function createRevision(request, response) {
+async function createRevision(request, response, draft = false) {
   const type = request.headers['content-type'] || '';
   if (request.headers['x-pixelmate'] !== '1' || request.headers['sec-fetch-site'] === 'cross-site') {
     return send(response, 403, { error: 'Abra o IA Pixelmate para gerar uma chave de revisão.' });
@@ -55,8 +55,9 @@ async function createRevision(request, response) {
     if (typeof data !== 'string' || Buffer.byteLength(data) > maxProject || !(image instanceof File)) {
       return send(response, 400, { error: 'Inclua a revisão e a imagem original.' });
     }
-    review = reviewSelection(parseProject(JSON.parse(data)));
-    if (!review.image || (!review.generalInstruction && !review.elements.length)) {
+    review = parseProject(JSON.parse(data));
+    if (!draft) review = reviewSelection(review);
+    if (!review.image || (!draft && !review.generalInstruction && !review.elements.length)) {
       return send(response, 400, { error: 'Ligue pelo menos um elemento ou escreva uma instrução geral.' });
     }
   } catch {
@@ -68,7 +69,41 @@ async function createRevision(request, response) {
   if (!detectedType || detectedType !== image.type) {
     return send(response, 415, { error: 'Escolha uma imagem PNG, JPEG ou WebP válida.' });
   }
-  return send(response, 201, await saveRevision(review, bytes, projectId));
+  const created = draft ? await createDraftProject(review, bytes) : await saveRevision(review, bytes, projectId);
+  return send(response, 201, created);
+}
+
+async function handleProject(request, response) {
+  if (request.url === '/api/projetos') {
+    if (request.method === 'GET') return send(response, 200, { projects: await listProjects() });
+    if (request.method === 'POST') return createRevision(request, response, true);
+  }
+  const route = request.url.match(/^\/api\/projetos\/([^/]+)(\/imagem)?$/);
+  if (!route || !projectPattern.test(route[1])) return send(response, 404, { error: 'Projeto não encontrado.' });
+  const [, id, entrance] = route;
+  if (request.method === 'GET' && entrance) {
+    const body = await readDraftEntrance(id);
+    response.writeHead(200, { 'Content-Type': imageType(body) });
+    return response.end(body);
+  }
+  if (request.method === 'GET') return send(response, 200, await readDraft(id));
+  if (request.method !== 'PUT' || entrance) return send(response, 404, { error: 'Rota não encontrada.' });
+  const buffer = await requestBytes(request, maxProject);
+  if (!buffer) return send(response, 413, { error: 'O rascunho deve ter até 1 MB.' });
+  let review;
+  let source;
+  try {
+    const data = JSON.parse(buffer.toString('utf8'));
+    review = parseProject(data.review);
+    source = data.source ?? null;
+    if (!review.image || (source && (!keyPattern.test(source.key) || !['original', 'resultado'].includes(source.kind)))) {
+      throw new Error('Rascunho inválido.');
+    }
+  } catch {
+    return send(response, 400, { error: 'Não foi possível validar o rascunho.' });
+  }
+  await saveDraft(id, review, source && { key: source.key, kind: source.kind });
+  return send(response, 200, { saved: true });
 }
 
 async function uploadResult(request, response, version) {
@@ -90,8 +125,8 @@ export async function handleRevision(request, response) {
   response.setHeader('Cache-Control', 'no-store');
 
   try {
-    if (request.url === '/api/projetos') {
-      if (request.method !== 'GET') return send(response, 404, { error: 'Rota não encontrada.' });
+    const projectRequest = request.url === '/api/projetos' || request.url.startsWith('/api/projetos/');
+    if (projectRequest) {
       if (request.headers['x-pixelmate'] !== '1' || request.headers['sec-fetch-site'] === 'cross-site') {
         return send(response, 403, { error: 'Abra o IA Pixelmate para consultar o histórico local.' });
       }
@@ -101,7 +136,7 @@ export async function handleRevision(request, response) {
       throw error;
     });
     await migration;
-    if (request.url === '/api/projetos') return send(response, 200, { projects: await listProjects() });
+    if (projectRequest) return await handleProject(request, response);
     if (request.method === 'POST' && request.url === '/api/revisoes') {
       return await createRevision(request, response);
     }

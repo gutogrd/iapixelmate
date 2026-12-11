@@ -12,12 +12,27 @@ A interface usa a marca, a tipografia e o teal do [design system do GC Hub](http
 
 ## Revisar uma imagem
 
+### Abrir pelo ChatGPT
+
+Com o app rodando no mesmo computador ou ambiente Cloud em que o ChatGPT tem acesso aos arquivos, peça para abrir o IA Pixelmate. `npm run abrir` devolve o endereço local do editor. Use esse endereço no próprio computador ou a prévia privada no Cloud. Os projetos salvos aparecem no **Histórico de alterações**.
+
+Para pedir “gere uma imagem e envie ao IA Pixelmate”, o ChatGPT deve salvar a imagem e, se houver elementos clicáveis, o arquivo de marcações. No diretório do app, execute:
+
+```bash
+npm run abrir -- caminho/da/imagem.png caminho/das/marcacoes.json
+```
+
+O comando grava o projeto no disco e devolve um endereço `/?projeto=…` que já abre a imagem com as marcações. O JSON é opcional. Na nuvem, use o mesmo caminho na URL da prévia privada. O rascunho é salvo enquanto você edita e pode ser reaberto pelo endereço do projeto ou pelo botão **Abrir projeto**.
+
+### Editar e receber o resultado
+
 1. Gere a imagem no ChatGPT e salve o arquivo. Na mesma conversa, peça o JSON de marcações usando o exemplo abaixo. Se necessário, anexe o arquivo que você salvou.
 2. No app, abra a imagem e, se tiver, o JSON de marcações. Selecione uma região ou crie uma anotação com **Marcar**, **Lápis**, **Texto**, **Círculo**, **Quadrado** ou **Seta**. Em **Texto**, escreva antes de posicionar o texto na imagem. Para reposicionar, selecione **Mover** e arraste a marcação ou use as setas do teclado. **Excluir elemento** remove a seleção. **Desfazer** recupera a última criação, movimentação ou exclusão.
 3. Escreva a observação e ligue a chave do elemento para incluí-lo na revisão. Desligue a chave para editar a observação novamente. **Revisar tudo** liga ou desliga todas as chaves. Use **Edição geral** para instruções sobre a imagem inteira, mesmo com todas as chaves desligadas.
 4. Clique em **Gerar chave** e em **Copiar pedido para o chat**. Cole o pedido no ChatGPT no mesmo ambiente em que o servidor está disponível. O pedido inclui a instrução de devolver a imagem revisada ao Pixelmate. Cada chave registra a imagem original, a edição geral e os elementos ligados naquele momento. Alterações posteriores exigem uma nova chave.
 5. Se preferir trabalhar com arquivos, use **Baixar JSON** no rodapé e anexe o JSON com a imagem original no chat. O arquivo contém a edição geral e os elementos ligados.
 6. Em **Histórico de alterações**, confira os projetos e suas versões. Quando o ChatGPT devolver o resultado, clique em **Abrir revisada** para iniciar outra rodada no mesmo projeto. **Restaurar original** reabre a imagem e as anotações daquela revisão. O histórico e a indicação da versão ativa vêm da pasta de dados do app e acompanham os arquivos ao trocar de navegador.
+7. Use **Baixar imagem** no editor para usar a imagem revisada fora do Pixelmate. Os arquivos do projeto continuam na pasta de dados.
 
 ### Ler uma revisão pela chave
 
@@ -34,6 +49,8 @@ ia-pixelmate-dados/
   projetos/
     cafe-da-serra-<id>/
       projeto.json
+      rascunho.json
+      entrada.png
       ativa.json
       versoes/
         PM-<chave>/

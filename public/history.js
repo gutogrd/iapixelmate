@@ -14,7 +14,7 @@ function describeReview(review) {
   ].filter(Boolean);
 }
 
-export function setupHistory({ openVersion }) {
+export function setupHistory({ openVersion, openProject }) {
   const list = document.getElementById('history-list');
   const empty = document.getElementById('history-empty');
   const refreshButton = document.getElementById('refresh-history');
@@ -108,16 +108,31 @@ export function setupHistory({ openVersion }) {
       group.className = 'history-project';
       const title = document.createElement('h3');
       title.textContent = project.name;
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'button secondary';
+      open.textContent = 'Abrir projeto';
+      open.addEventListener('click', async () => {
+        try {
+          await openProject(project.id);
+          report('Projeto aberto.');
+        } catch (error) {
+          report(error.message || 'Não foi possível abrir o projeto.', true);
+        }
+      });
+      const heading = document.createElement('div');
+      heading.className = 'history-heading';
+      heading.append(title, open);
       const versions = document.createElement('ul');
       versions.className = 'history-versions';
       [...project.versions].reverse().forEach((entry, index) => {
         versions.append(versionEntry(entry, project.versions.length - 1 - index, project.active, expanded.has(entry.key)));
       });
-      group.append(title, versions);
+      group.append(heading, versions);
       return group;
     }));
     empty.hidden = Boolean(projects.length);
-    input.value ||= projects[0]?.versions.at(-1)?.key || '';
+    input.value ||= projects.find((project) => project.versions.length)?.versions.at(-1)?.key || '';
   }
 
   async function refresh({ manual = false } = {}) {
@@ -152,6 +167,7 @@ export function setupHistory({ openVersion }) {
   void refresh();
 
   return {
+    refresh,
     register(key) {
       input.value = key;
       void refresh();

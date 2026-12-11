@@ -22,7 +22,7 @@ const server = createServer(async (request, response) => {
   response.setHeader('X-Content-Type-Options', 'nosniff');
   response.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
   if (request.url.startsWith('/api/')) return handleRevision(request, response);
-  const asset = request.method === 'GET' && assets.get(request.url);
+  const asset = request.method === 'GET' && assets.get(request.url.split('?')[0]);
   if (!asset) {
     response.writeHead(404);
     return response.end('Página não encontrada.');

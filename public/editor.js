@@ -32,6 +32,8 @@ let projectRequest = 0;
 let saving = false;
 let draftVersion = 0;
 let history = [];
+let saveQueue = Promise.resolve();
+let saveTimer;
 
 function report(message, error = false) {
   const status = byId('status');
@@ -73,10 +75,68 @@ function updateReview() {
   updateSelectionControls();
 }
 
-function changed() {
+function changed(persist = true) {
   draftVersion++;
   setKey();
   updateReview();
+  if (persist) scheduleDraft();
+}
+
+function projectLocation(id) {
+  const locationUrl = new URL(location.href);
+  if (id) locationUrl.searchParams.set('projeto', id);
+  else locationUrl.searchParams.delete('projeto');
+  window.history.replaceState(null, '', locationUrl);
+}
+
+function scheduleDraft(immediate = false) {
+  clearTimeout(saveTimer);
+  if (!image || (project.image && project.image !== image.name)) return;
+  const target = image;
+  byId('draft-status').textContent = 'Alterações a salvar…';
+  if (immediate) void persistDraft(target).catch(() => {});
+  else saveTimer = setTimeout(() => { void persistDraft(target).catch(() => {}); }, 450);
+}
+
+function persistDraft(target) {
+  const task = saveQueue.then(async () => {
+    if (!target || target !== image || target.savedVersion === draftVersion
+      || (project.image && project.image !== target.name)) return;
+    const version = draftVersion;
+    const review = { ...project, image: target.name };
+    let response;
+    if (target.projectId) {
+      response = await fetch('/api/projetos/' + target.projectId, {
+        method: 'PUT',
+        headers: { 'X-Pixelmate': '1', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ review, source: target.source }),
+      });
+    } else {
+      const form = new FormData();
+      form.set('review', JSON.stringify(review));
+      const file = target.file ?? await fetch(target.url).then((original) => {
+        if (!original.ok) throw new Error('Imagem original indisponível.');
+        return original.blob();
+      });
+      form.set('image', file, target.name);
+      response = await fetch('/api/projetos', {
+        method: 'POST', headers: { 'X-Pixelmate': '1' }, body: form,
+      });
+    }
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Não foi possível salvar o projeto.');
+    target.savedVersion = version;
+    if (data.projectId) {
+      target.projectId = data.projectId;
+      if (target === image) projectLocation(target.projectId);
+      void reviewHistory.refresh();
+    }
+    if (target === image && version === draftVersion) byId('draft-status').textContent = 'Projeto salvo no disco.';
+  });
+  saveQueue = task.catch(() => {
+    if (target === image) byId('draft-status').textContent = 'Não foi possível salvar no disco. Tente novamente antes de fechar.';
+  });
+  return task;
 }
 
 function updateSelectionControls() {
@@ -327,6 +387,11 @@ function showImage(name, url, isDemo = false, file) {
   preview.src = url;
   byId('filename').textContent = isDemo ? 'Imagem de teste · Café da Serra' : name;
   byId('demo-download').hidden = !isDemo;
+  const download = byId('image-download');
+  download.href = url;
+  download.download = name;
+  download.hidden = isDemo;
+  byId('draft-status').textContent = '';
   byId('picture').hidden = false;
   byId('empty').hidden = true;
   drawingTools.hidden = false;
@@ -352,7 +417,7 @@ function loadProject(next) {
   history = [];
   general.value = next.generalInstruction;
   render();
-  changed();
+  changed(false);
 }
 
 imageInput.addEventListener('change', async () => {
@@ -373,12 +438,14 @@ imageInput.addEventListener('change', async () => {
     if (request === imageRequest) report('Não foi possível abrir a imagem.', true);
     return;
   }
+  await persistDraft(image).catch(() => {});
   if (request !== imageRequest) return URL.revokeObjectURL(url);
   if (image && file.name !== image.name && project.image !== file.name) {
     loadProject(parseProject({ version: 1, elements: [] }));
   }
   project.image ??= file.name;
   showImage(file.name, url, false, file);
+  projectLocation();
   changed();
   report('Imagem aberta.');
 });
@@ -401,6 +468,7 @@ projectInput.addEventListener('change', async () => {
     const next = parseProject(data);
     next.image ??= image?.name;
     loadProject(next);
+    scheduleDraft();
     if (image && next.image !== image.name) {
       report('As marcações indicam “' + next.image + '”. Abra a imagem correspondente antes de enviar.', true);
     } else {
@@ -445,6 +513,8 @@ keyButton.addEventListener('click', async () => {
   updateReview();
   report('Salvando a revisão…');
   try {
+    await persistDraft(originalImage);
+    if (version !== draftVersion) throw new Error('O rascunho mudou. Gere a chave novamente.');
     const data = new FormData();
     const snapshot = reviewData();
     data.set('review', JSON.stringify(snapshot));
@@ -501,6 +571,9 @@ byId('copy-key').addEventListener('click', async () => {
 });
 
 async function openVersion(key, result) {
+  const request = ++imageRequest;
+  projectRequest++;
+  await persistDraft(image).catch(() => {});
   const version = draftVersion;
   const [metadata, imageResponse] = await Promise.all([
     fetchRevision(key),
@@ -522,21 +595,22 @@ async function openVersion(key, result) {
     const candidate = new Image();
     candidate.src = url;
     await candidate.decode();
-    if (version !== draftVersion) throw new Error('O rascunho mudou. Abra a versão novamente quando terminar de editar.');
+    if (version !== draftVersion || request !== imageRequest) throw new Error('O rascunho mudou. Abra a versão novamente quando terminar de editar.');
     const active = await fetchRevision(key, '/ativa', {
       method: 'POST', headers: { 'X-Pixelmate-Version': result ? 'resultado' : 'original' },
     });
     if (!active.ok) throw new Error('Não foi possível salvar a versão ativa.');
-    if (version !== draftVersion) throw new Error('O rascunho mudou. Abra a versão novamente quando terminar de editar.');
+    if (version !== draftVersion || request !== imageRequest) throw new Error('O rascunho mudou. Abra a versão novamente quando terminar de editar.');
   } catch (error) {
     URL.revokeObjectURL(url);
     throw error;
   }
-  imageRequest++;
-  projectRequest++;
   loadProject(result ? parseProject({ version: 1, image: name, elements: [] }) : review);
   showImage(file.name, url, false, file);
   image.projectId = metadata.headers.get('X-Pixelmate-Project');
+  image.source = { key, kind: result ? 'resultado' : 'original' };
+  projectLocation(image.projectId);
+  scheduleDraft(true);
   stage.scrollIntoView({ block: 'nearest' });
   if (result) report('Imagem revisada aberta. Você já pode iniciar uma nova avaliação.');
   return review;
@@ -552,13 +626,53 @@ async function loadDemo() {
     if (!response.ok) throw new Error('Marcações indisponíveis.');
     const mapping = parseProject(await response.json());
     if (imageRequest || projectRequest) return;
-    if (version !== draftVersion) mapping.generalInstruction = project.generalInstruction;
+    const edited = version !== draftVersion;
+    if (edited) mapping.generalInstruction = project.generalInstruction;
     loadProject(mapping);
     showImage(mapping.image, imageUrl, true);
+    if (edited) scheduleDraft();
+    else image.savedVersion = draftVersion;
   } catch {
     if (!imageRequest && !projectRequest) report('Não foi possível carregar o exemplo. Você pode abrir seus próprios arquivos.', true);
   }
 }
 
-const reviewHistory = setupHistory({ openVersion });
-void loadDemo();
+async function openProject(id) {
+  await persistDraft(image).catch(() => {});
+  const request = ++imageRequest;
+  projectRequest++;
+  const path = '/api/projetos/' + encodeURIComponent(id);
+  const response = await fetch(path, { headers: { 'X-Pixelmate': '1' } });
+  if (!response.ok) throw new Error('Projeto não encontrado neste ambiente.');
+  const { review: raw, source } = await response.json();
+  const review = parseProject(raw);
+  const original = source
+    ? await fetchRevision(source.key, source.kind === 'resultado' ? '/resultado' : '/imagem')
+    : await fetch(path + '/imagem', { headers: { 'X-Pixelmate': '1' } });
+  if (!original.ok) throw new Error('A imagem do projeto não está disponível.');
+  const blob = await original.blob();
+  const file = new File([blob], review.image, { type: blob.type });
+  const url = URL.createObjectURL(file);
+  try {
+    const candidate = new Image();
+    candidate.src = url;
+    await candidate.decode();
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
+  if (request !== imageRequest) return URL.revokeObjectURL(url);
+  loadProject(review);
+  showImage(file.name, url, false, file);
+  Object.assign(image, { projectId: id, source, savedVersion: draftVersion });
+  projectLocation(id);
+  byId('draft-status').textContent = 'Projeto salvo no disco.';
+}
+
+const reviewHistory = setupHistory({ openVersion, openProject });
+const incomingProject = new URLSearchParams(location.search).get('projeto');
+if (incomingProject) {
+  void openProject(incomingProject).catch((error) => report(error.message, true));
+} else {
+  void loadDemo();
+}
