@@ -1,4 +1,4 @@
-# Imagemeditor
+# IA Pixelmate
 
 App local para revisar imagens geradas no ChatGPT. O ChatGPT identifica os elementos e fornece as coordenadas. O app mostra essas regiões como áreas clicáveis e guarda suas instruções no arquivo de revisão que você baixa.
 
@@ -17,7 +17,7 @@ O editor abre em modo escuro com a imagem de teste Café da Serra. Clique em uma
 
 ### Pedido de marcação para o ChatGPT
 
-> Analise a imagem que acabamos de gerar e crie um arquivo JSON de marcações para o Imagemeditor. Identifique os elementos que podem ser revisados. Para cada elemento, use um ID único, um nome curto e um retângulo com coordenadas percentuais relativas à imagem inteira. Siga este formato e calcule as coordenadas olhando para a imagem real.
+> Analise a imagem que acabamos de gerar e crie um arquivo JSON de marcações para o IA Pixelmate. Identifique os elementos que podem ser revisados. Para cada elemento, use um ID único, um nome curto e um retângulo com coordenadas percentuais relativas à imagem inteira. Siga este formato e calcule as coordenadas olhando para a imagem real.
 
 ```json
 {

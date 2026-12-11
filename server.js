@@ -7,6 +7,7 @@ const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/editor.js', ['editor.js', 'text/javascript; charset=utf-8']],
+  ['/gc-logo.png', ['gc-logo.png', 'image/png']],
   ['/demo/cafe-da-serra.jpg', ['demo/cafe-da-serra.jpg', 'image/jpeg']],
   ['/demo/marcacoes.json', ['demo/marcacoes.json', 'application/json; charset=utf-8']],
 ]);
@@ -32,4 +33,4 @@ const server = createServer(async (request, response) => {
   }
 });
 
-server.listen(port, host, () => console.log('Imagemeditor ouvindo em ' + host + ':' + server.address().port));
+server.listen(port, host, () => console.log('IA Pixelmate ouvindo em ' + host + ':' + server.address().port));
