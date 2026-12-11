@@ -110,7 +110,39 @@ h1 { margin: 0; font-size: 32px; line-height: 40px; font-weight: 700; }
   border-radius: var(--radius-sm);
   padding: 0;
 }
-.marker:hover, .marker[aria-pressed="true"] { z-index: 1; border-color: var(--primary); background: var(--primary-tint); }
+.marker:hover, .marker[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-tint); }
+.marker[aria-pressed="true"] { z-index: 1; overflow: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .marker[aria-pressed="true"]::before,
+  .marker[aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .marker[aria-pressed="true"]::before {
+    background: repeating-radial-gradient(
+      ellipse 72px 145% at -12px 50%,
+      transparent 0 15px,
+      color-mix(in srgb, var(--primary) 45%, transparent) 16px 17px,
+      transparent 18px 24px
+    ) 0 0 / 72px 100%;
+    mask-image: linear-gradient(to bottom, #000, transparent 32%, transparent 68%, #000);
+    animation: selection-waves 2.8s linear infinite;
+  }
+  .marker[aria-pressed="true"]::after {
+    width: 45%;
+    background: linear-gradient(105deg, transparent, var(--primary-tint), transparent);
+    animation: selection-sweep 4s linear infinite;
+  }
+}
+@keyframes selection-waves {
+  to { background-position-x: 72px; }
+}
+@keyframes selection-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(230%); }
+}
 .number {
   display: grid;
   place-items: center;
@@ -123,7 +155,7 @@ h1 { margin: 0; font-size: 32px; line-height: 40px; font-weight: 700; }
   font-size: 12px;
   font-weight: 700;
 }
-.marker .number { transform: translate(-1px, -1px); }
+.marker .number { position: relative; z-index: 1; transform: translate(-1px, -1px); }
 .controls { display: grid; padding: var(--space-4); gap: var(--space-2); }
 .controls h2 { font-size: 22px; line-height: 30px; font-weight: 700; margin: 0; }
 .controls p { color: var(--text-muted); margin: 0; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
