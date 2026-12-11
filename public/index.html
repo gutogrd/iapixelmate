@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f7f3">
+  <title>Imagemeditor</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/editor.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand"><span aria-hidden="true">✦</span> Imagemeditor</div>
+    <a id="download" class="button secondary" download="imagem-editada.png" hidden>Baixar PNG ↓</a>
+  </header>
+  <main>
+    <div class="intro">
+      <h1>Editor de imagens com IA</h1>
+      <p>Carregue uma imagem e descreva o que deseja alterar.</p>
+    </div>
+    <div class="workspace">
+      <section class="canvas" aria-label="Prévia da imagem">
+        <div class="canvas-toolbar">
+          <span>Prévia</span>
+          <div class="views" role="group" aria-label="Versão exibida">
+            <button id="view-original" type="button" aria-pressed="true" disabled>Original</button>
+            <button id="view-edited" type="button" aria-pressed="false" disabled>Editada</button>
+          </div>
+        </div>
+        <div id="stage" class="stage">
+          <label id="drop-zone" class="drop-zone" for="image">
+            <span class="upload-symbol" aria-hidden="true">↑</span>
+            <strong>Carregar imagem</strong>
+            <span>Arraste aqui ou clique para selecionar</span>
+            <small>PNG, JPEG ou WebP · até 10 MB</small>
+          </label>
+          <img id="preview" alt="" hidden>
+        </div>
+        <div class="canvas-footer">
+          <span id="filename">Nenhuma imagem carregada</span>
+          <button id="replace" class="text-button" type="button" hidden>Trocar imagem</button>
+        </div>
+      </section>
+      <form id="editor" class="controls">
+        <h2>Ajustes</h2>
+        <input type="file" id="image" name="image" accept="image/png,image/jpeg,image/webp" class="visually-hidden" aria-label="Carregar imagem">
+        <label for="prompt">O que você quer mudar?</label>
+        <textarea id="prompt" name="prompt" maxlength="2000" rows="6" required placeholder="Ex.: troque o fundo por um estúdio claro e mantenha o produto intacto."></textarea>
+        <label for="size">Formato da saída</label>
+        <select id="size" name="size">
+          <option value="auto">Automático</option>
+          <option value="1024x1024">Quadrado · 1:1</option>
+          <option value="1024x1536">Retrato · 2:3</option>
+          <option value="1536x1024">Paisagem · 3:2</option>
+        </select>
+        <button id="submit" class="button primary" type="submit" disabled><span aria-hidden="true">✦</span><span id="submit-label">Editar com IA</span></button>
+        <button id="reuse" class="button secondary" type="button" hidden>Usar resultado como base</button>
+        <p id="configuration" class="notice" hidden></p>
+        <p id="status" role="status" aria-live="polite"></p>
+      </form>
+    </div>
+  </main>
+</body>
+</html>
