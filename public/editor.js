@@ -1,4 +1,5 @@
-import { parseProject } from './project.js';
+import { setupDrawing } from './drawing.js';
+import { maxElements, parseProject, reviewSelection } from './project.js';
 
 const byId = (id) => document.getElementById(id);
 const imageInput = byId('image');
@@ -9,19 +10,24 @@ const actualSize = byId('actual-size');
 const markers = byId('markers');
 const elements = byId('elements');
 const instruction = byId('instruction');
+const general = byId('general-instruction');
+const master = byId('review-all');
 const exportButton = byId('export');
-const lockButton = byId('lock');
+const keyButton = byId('lock');
 const keyField = byId('review-key');
+const undo = byId('undo');
+const remove = byId('remove-annotation');
+const drawingTools = byId('drawing-tools');
 const imageTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
 let image;
-let project;
-let demoProject;
+let project = parseProject({ version: 1, elements: [] });
 let selectedId;
 let imageRequest = 0;
 let projectRequest = 0;
-let locking = false;
-let reviewKey;
+let saving = false;
+let draftVersion = 0;
+let created = [];
 
 function report(message, error = false) {
   const status = byId('status');
@@ -30,37 +36,62 @@ function report(message, error = false) {
 }
 
 function selected() {
-  return project?.elements.find((element) => element.id === selectedId);
+  return project.elements.find((element) => element.id === selectedId);
 }
 
-function updateCount() {
-  const count = project?.elements.filter((element) => element.instruction.trim()).length ?? 0;
-  exportButton.disabled = !image || !count;
-  lockButton.disabled = !image || !count || locking || Boolean(reviewKey);
-  byId('counter').textContent = project ? count + ' de ' + project.elements.length + ' anotados' : '';
-  elements.querySelectorAll('button').forEach((button, index) => {
-    const annotated = Boolean(project.elements[index].instruction.trim());
-    button.querySelector('small').textContent = annotated ? 'Anotado' : '';
-  });
+function setKey(key = '') {
+  keyField.value = key;
+  byId('locked-review').hidden = !key;
 }
 
-function updateLockControls() {
-  const readOnly = locking || Boolean(reviewKey);
-  imageInput.disabled = readOnly;
-  projectInput.disabled = readOnly;
-  instruction.readOnly = readOnly;
-  lockButton.hidden = Boolean(reviewKey);
-  lockButton.textContent = locking ? 'Bloqueando…' : 'Bloquear revisão';
-  byId('locked-review').hidden = !reviewKey;
-  keyField.value = reviewKey || '';
-  updateCount();
+function updateReview() {
+  const locked = project.elements.filter((element) => element.locked).length;
+  const total = project.elements.length;
+  const hasGeneral = Boolean(project.generalInstruction.trim());
+  const ready = Boolean(image) && (!project.image || project.image === image.name) && (locked > 0 || hasGeneral);
+  exportButton.disabled = !ready;
+  keyButton.disabled = !ready || saving;
+  keyButton.textContent = saving ? 'Gerando…' : 'Gerar chave';
+  master.disabled = !total;
+  master.checked = total > 0 && locked === total;
+  master.indeterminate = locked > 0 && locked < total;
+  byId('counter').textContent = total ? locked + ' de ' + total + ' na revisão' : '';
+  byId('review-summary').textContent = locked || hasGeneral
+    ? [locked && locked + (locked === 1 ? ' elemento ligado' : ' elementos ligados'), hasGeneral && 'Edição geral'].filter(Boolean).join(' · ')
+    : 'Ligue as chaves dos elementos ou escreva uma instrução geral.';
+  const last = project.elements.find((element) => element.id === created.at(-1));
+  undo.disabled = !last || last.locked;
+  for (const [index, row] of Array.from(elements.children).entries()) {
+    const item = project.elements[index];
+    row.querySelector('.switch').checked = item.locked;
+    row.querySelector('small').textContent = item.locked ? 'Na revisão' : item.instruction.trim() ? 'Rascunho' : '';
+  }
+  updateSelectionControls();
+}
+
+function changed() {
+  draftVersion++;
+  setKey();
+  updateReview();
+}
+
+function updateSelectionControls() {
+  const element = selected();
+  instruction.readOnly = Boolean(element?.locked);
+  byId('locked-note').hidden = !element?.locked;
+  remove.hidden = !element?.annotation;
+  remove.disabled = Boolean(element?.locked);
 }
 
 function select(id) {
   selectedId = id;
   const element = selected();
   byId('details').hidden = !element;
-  for (const button of [...markers.children, ...elements.children]) {
+  for (const button of markers.children) {
+    button.setAttribute('aria-pressed', String(button.dataset.id === id));
+  }
+  for (const row of elements.children) {
+    const button = row.querySelector('.element');
     button.setAttribute('aria-pressed', String(button.dataset.id === id));
   }
   if (!element) return;
@@ -68,16 +99,17 @@ function select(id) {
   byId('element-description').textContent = element.description;
   byId('element-description').hidden = !element.description;
   instruction.value = element.instruction;
+  updateSelectionControls();
 }
 
-function makeButton(element, index, isMarker) {
+function makeSelectButton(element, index, isMarker) {
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.id = element.id;
   button.title = element.label;
   button.addEventListener('click', () => {
     select(element.id);
-    instruction.focus({ preventScroll: !isMarker });
+    if (!instruction.readOnly) instruction.focus({ preventScroll: !isMarker });
   });
   const badge = document.createElement('span');
   badge.className = 'number';
@@ -90,35 +122,81 @@ function makeButton(element, index, isMarker) {
 function render() {
   markers.replaceChildren();
   elements.replaceChildren();
-  byId('empty-elements').hidden = Boolean(project);
-  project?.elements.forEach((element, index) => {
-    const marker = makeButton(element, index, true);
+  byId('empty-elements').hidden = project.elements.length > 0;
+  project.elements.forEach((element, index) => {
+    const marker = makeSelectButton(element, index, true);
     marker.className = 'marker';
+    marker.dataset.annotation = Boolean(element.annotation);
     marker.setAttribute('aria-label', element.label);
-    marker.style.left = element.x + '%';
-    marker.style.top = element.y + '%';
-    marker.style.width = element.width + '%';
-    marker.style.height = element.height + '%';
+    Object.assign(marker.style, {
+      left: element.x + '%', top: element.y + '%', width: element.width + '%', height: element.height + '%',
+    });
     markers.append(marker);
 
-    const entry = makeButton(element, index, false);
+    const row = document.createElement('div');
+    row.className = 'element-row';
+    const entry = makeSelectButton(element, index, false);
     entry.className = 'element';
     const title = document.createElement('span');
     title.textContent = element.label;
     entry.append(title, document.createElement('small'));
-    elements.append(entry);
+
+    const toggle = document.createElement('input');
+    toggle.type = 'checkbox';
+    toggle.className = 'switch';
+    toggle.setAttribute('role', 'switch');
+    toggle.setAttribute('aria-label', 'Incluir ' + element.label + ' na revisão');
+    toggle.addEventListener('change', () => {
+      element.locked = toggle.checked;
+      changed();
+    });
+    row.append(entry, toggle);
+    elements.append(row);
   });
+  drawing.render(project.elements);
   select(selectedId);
-  updateCount();
+  updateReview();
 }
 
-function reportPair(message) {
-  if (image && project?.image && project.image !== image.name) {
-    report('As marcações indicam “' + project.image + '”. Confira se você abriu a imagem correspondente.', true);
-    return;
-  }
-  report(message);
+master.addEventListener('change', () => {
+  project.elements.forEach((element) => { element.locked = master.checked; });
+  changed();
+});
+
+const drawing = setupDrawing({
+  canvas: byId('drawing-layer'),
+  preview,
+  tools: drawingTools,
+  textInput: byId('drawing-text'),
+  onError: (message) => report(message, true),
+  onCreate(shape) {
+    if (project.elements.length >= maxElements) return report('A revisão comporta até 100 elementos.', true);
+    const id = crypto.randomUUID();
+    const label = shape.annotation.type === 'text'
+      ? shape.annotation.text
+      : shape.label + ' ' + (project.elements.length + 1);
+    project.elements.push({ ...shape, id, label, description: '', instruction: '', locked: false });
+    created.push(id);
+    selectedId = id;
+    render();
+    changed();
+    report('Anotação adicionada. Ligue a chave para incluí-la na revisão.');
+  },
+});
+
+function removeAnnotation(id) {
+  const element = project.elements.find((item) => item.id === id);
+  if (!element?.annotation || element.locked) return;
+  project.elements = project.elements.filter((item) => item.id !== id);
+  created = created.filter((item) => item !== id);
+  if (selectedId === id) selectedId = undefined;
+  render();
+  changed();
+  report('Anotação removida.');
 }
+
+undo.addEventListener('click', () => removeAnnotation(created.at(-1)));
+remove.addEventListener('click', () => removeAnnotation(selectedId));
 
 function showImage(name, url, isDemo = false, file) {
   if (image) URL.revokeObjectURL(image.url);
@@ -128,9 +206,11 @@ function showImage(name, url, isDemo = false, file) {
   byId('demo-download').hidden = !isDemo;
   byId('picture').hidden = false;
   byId('empty').hidden = true;
+  drawingTools.hidden = false;
   actualSize.disabled = false;
+  drawing.reset();
   setActualSize(false);
-  updateCount();
+  updateReview();
 }
 
 function setActualSize(enabled) {
@@ -143,15 +223,23 @@ actualSize.addEventListener('click', () => {
   setActualSize(actualSize.getAttribute('aria-pressed') === 'false');
 });
 
+function loadProject(next) {
+  project = next;
+  selectedId = undefined;
+  created = [];
+  general.value = next.generalInstruction;
+  render();
+  changed();
+}
+
 imageInput.addEventListener('change', async () => {
   const file = imageInput.files[0];
   imageInput.value = '';
-  if (!file || imageInput.disabled) return;
+  if (!file) return;
   const request = ++imageRequest;
   if (!imageTypes.has(file.type) || !file.size || file.size > 30 * 1024 * 1024) {
     return report('Escolha uma imagem PNG, JPEG ou WebP de até 30 MB.', true);
   }
-
   const url = URL.createObjectURL(file);
   try {
     const candidate = new Image();
@@ -162,35 +250,39 @@ imageInput.addEventListener('change', async () => {
     if (request === imageRequest) report('Não foi possível abrir a imagem.', true);
     return;
   }
-  if (request !== imageRequest || imageInput.disabled) return URL.revokeObjectURL(url);
-  if (demoProject && project === demoProject && file.name !== demoProject.image) {
-    project = undefined;
-    selectedId = undefined;
-    render();
+  if (request !== imageRequest) return URL.revokeObjectURL(url);
+  if (image && file.name !== image.name && project.image !== file.name) {
+    loadProject(parseProject({ version: 1, elements: [] }));
   }
+  project.image ??= file.name;
   showImage(file.name, url, false, file);
-  reportPair(project ? '' : 'Agora abra o JSON com as marcações do ChatGPT.');
+  changed();
+  report('Imagem aberta.');
 });
 
 projectInput.addEventListener('change', async () => {
   const file = projectInput.files[0];
   projectInput.value = '';
-  if (!file || projectInput.disabled) return;
+  if (!file) return;
   const request = ++projectRequest;
   try {
     if (file.size > 1024 * 1024) throw new Error('O JSON deve ter até 1 MB.');
     const text = await file.text();
-    if (request !== projectRequest || projectInput.disabled) return;
+    if (request !== projectRequest) return;
     let data;
     try {
       data = JSON.parse(text);
     } catch {
       throw new Error('O arquivo selecionado não é um JSON válido.');
     }
-    project = parseProject(data);
-    selectedId = undefined;
-    render();
-    reportPair(image ? '' : 'Agora abra a imagem que corresponde às marcações.');
+    const next = parseProject(data);
+    next.image ??= image?.name;
+    loadProject(next);
+    if (image && next.image !== image.name) {
+      report('As marcações indicam “' + next.image + '”. Abra a imagem correspondente antes de enviar.', true);
+    } else {
+      report(image ? 'Marcações abertas.' : 'Agora abra a imagem correspondente.');
+    }
   } catch (error) {
     if (request === projectRequest) report(error.message, true);
   }
@@ -200,15 +292,16 @@ instruction.addEventListener('input', () => {
   const element = selected();
   if (!element || instruction.readOnly) return;
   element.instruction = instruction.value;
-  updateCount();
+  changed();
+});
+
+general.addEventListener('input', () => {
+  project.generalInstruction = general.value;
+  changed();
 });
 
 function reviewData() {
-  return {
-    ...project,
-    image: image.name,
-    elements: project.elements.map((element) => ({ ...element, instruction: element.instruction.trim() })),
-  };
+  return reviewSelection({ ...project, image: image.name });
 }
 
 exportButton.addEventListener('click', () => {
@@ -218,23 +311,25 @@ exportButton.addEventListener('click', () => {
   link.download = image.name.replace(/\.[^.]+$/, '') + '-revisao.json';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  reportPair('Anexe o JSON e a imagem original no ChatGPT para solicitar a revisão.');
+  report('Anexe o JSON e a imagem original no chat para solicitar a revisão.');
 });
 
-lockButton.addEventListener('click', async () => {
-  if (lockButton.disabled) return;
-  locking = true;
-  updateLockControls();
+keyButton.addEventListener('click', async () => {
+  if (keyButton.disabled) return;
+  const version = draftVersion;
+  const originalImage = image;
+  saving = true;
+  updateReview();
   report('Salvando a revisão…');
   try {
     const data = new FormData();
     data.set('review', JSON.stringify(reviewData()));
-    if (image.file) {
-      data.set('image', image.file);
+    if (originalImage.file) {
+      data.set('image', originalImage.file);
     } else {
-      const original = await fetch(image.url);
+      const original = await fetch(originalImage.url);
       if (!original.ok) throw new Error('Não foi possível ler a imagem original.');
-      data.set('image', await original.blob(), image.name);
+      data.set('image', await original.blob(), originalImage.name);
     }
     const response = await fetch('/api/revisoes', {
       method: 'POST',
@@ -242,21 +337,25 @@ lockButton.addEventListener('click', async () => {
       body: data,
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Não foi possível bloquear a revisão.');
-    reviewKey = result.key;
-    report('Revisão bloqueada. Compartilhe a chave no chat.');
+    if (!response.ok) throw new Error(result.error || 'Não foi possível gerar a chave.');
+    if (version !== draftVersion) {
+      report('A revisão mudou durante o envio. Gere outra chave.');
+      return;
+    }
+    setKey(result.key);
+    byId('copy-key').focus();
+    report('Chave gerada. Envie-a no chat.');
   } catch (error) {
-    report(error.message || 'Não foi possível bloquear a revisão.', true);
+    report(error.message || 'Não foi possível gerar a chave.', true);
   } finally {
-    locking = false;
-    updateLockControls();
-    if (reviewKey) byId('copy-key').focus();
+    saving = false;
+    updateReview();
   }
 });
 
 byId('copy-key').addEventListener('click', async () => {
   try {
-    await navigator.clipboard.writeText(reviewKey);
+    await navigator.clipboard.writeText(keyField.value);
     report('Chave copiada.');
   } catch {
     keyField.focus();
@@ -265,26 +364,19 @@ byId('copy-key').addEventListener('click', async () => {
   }
 });
 
-byId('edit-again').addEventListener('click', () => {
-  reviewKey = undefined;
-  updateLockControls();
-  lockButton.focus();
-  report('Edição liberada. Bloqueie novamente para gerar outra chave.');
-});
-
 async function loadDemo() {
   const imageUrl = '/demo/cafe-da-serra.jpg';
   const candidate = new Image();
   candidate.src = imageUrl;
+  const version = draftVersion;
   try {
     const [response] = await Promise.all([fetch('/demo/marcacoes.json'), candidate.decode()]);
     if (!response.ok) throw new Error('Marcações indisponíveis.');
     const mapping = parseProject(await response.json());
     if (imageRequest || projectRequest) return;
-    demoProject = mapping;
-    project = demoProject;
+    if (version !== draftVersion) mapping.generalInstruction = project.generalInstruction;
+    loadProject(mapping);
     showImage(mapping.image, imageUrl, true);
-    render();
   } catch {
     if (!imageRequest && !projectRequest) report('Não foi possível carregar o exemplo. Você pode abrir seus próprios arquivos.', true);
   }

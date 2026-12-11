@@ -61,9 +61,24 @@ main { width: min(1180px, 100% - 2 * var(--space-6)); margin: var(--space-8) aut
 h1 { margin: 0; font-size: 32px; line-height: 40px; font-weight: 700; }
 .intro p { margin: var(--space-2) 0 0; color: var(--text-muted); }
 .review-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.locked-review {
+.review-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
   padding: var(--space-4);
-  margin-bottom: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-200);
+}
+.review-summary p { margin: 2px 0 0; font-size: 13px; color: var(--text-muted); }
+.review-footer #status { flex-basis: 100%; margin: 0; }
+.review-footer #status:empty { display: none; }
+.locked-review {
+  flex-basis: 100%;
+  padding: var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface-200);
@@ -92,6 +107,36 @@ h1 { margin: 0; font-size: 32px; line-height: 40px; font-weight: 700; }
 }
 .canvas-toolbar { flex-wrap: wrap; }
 .canvas-footer { flex-wrap: wrap; color: var(--text-muted); }
+.drawing-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--border);
+  background: var(--surface-100);
+}
+.tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: 12px;
+}
+.tool span { width: 15px; color: var(--primary); text-align: center; }
+.tool:hover:not(:disabled), .tool[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-tint); }
+.drawing-text { flex-basis: 100%; display: grid; gap: 5px; font-size: 13px; }
+.drawing-text input {
+  max-width: 25rem;
+  padding: var(--space-2);
+  color: var(--text);
+  background: var(--surface-200);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+}
 #demo-download { color: var(--primary); }
 #filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #counter { flex: none; margin-left: auto; }
@@ -120,6 +165,8 @@ h1 { margin: 0; font-size: 32px; line-height: 40px; font-weight: 700; }
 }
 #picture { position: relative; flex: none; margin: auto; width: max-content; max-width: 100%; }
 #preview { display: block; max-width: 100%; height: auto; }
+#drawing-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#drawing-layer[data-drawing="true"] { pointer-events: auto; touch-action: none; cursor: crosshair; z-index: 2; }
 .stage[data-actual-size="true"] .stage-content { width: max-content; min-width: 100%; }
 .stage[data-actual-size="true"] #picture { max-width: none; }
 #markers { position: absolute; inset: 0; pointer-events: none; }
@@ -135,6 +182,7 @@ h1 { margin: 0; font-size: 32px; line-height: 40px; font-weight: 700; }
   padding: 0;
 }
 .marker:hover, .marker[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-tint); }
+.marker[data-annotation="true"]:not(:hover):not([aria-pressed="true"]) { border-color: transparent; box-shadow: none; }
 .marker[aria-pressed="true"] { z-index: 1; overflow: hidden; }
 @media (prefers-reduced-motion: no-preference) {
   :is(.marker, .element)[aria-pressed="true"]::before,
@@ -186,6 +234,34 @@ h1 { margin: 0; font-size: 32px; line-height: 40px; font-weight: 700; }
 }
 .marker .number { position: relative; z-index: 1; transform: translate(-1px, -1px); }
 .controls { display: grid; padding: var(--space-4); gap: var(--space-2); }
+.review-sidebar { display: grid; gap: var(--space-4); min-width: 0; }
+.element-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.master-switch { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+.element-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); }
+.switch {
+  appearance: none;
+  display: grid;
+  align-items: center;
+  width: 34px;
+  height: 20px;
+  margin: 0;
+  padding: 2px;
+  border: 1px solid var(--stroke-muted);
+  border-radius: 999px;
+  background: var(--surface-100);
+  cursor: pointer;
+}
+.switch::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.switch:checked { border-color: var(--primary); background: var(--primary-tint); }
+.switch:checked::before { justify-self: end; background: var(--primary); }
+.switch:indeterminate::before { justify-self: center; background: var(--primary); }
+.switch:disabled { opacity: .5; cursor: default; }
 .controls h2 { font-size: 22px; line-height: 30px; font-weight: 700; margin: 0; }
 .controls p { color: var(--text-muted); margin: 0; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
 #elements { display: grid; gap: 6px; max-height: 280px; overflow: auto; }
@@ -206,6 +282,19 @@ textarea { width: 100%; border: 1px solid var(--border); border-radius: var(--ra
 .button { display: inline-flex; justify-content: center; align-items: center; padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--border); font-weight: 600; font-size: 13px; line-height: 18px; color: inherit; }
 .primary { background: var(--primary); color: var(--ink); border-color: var(--primary); }
 .secondary { background: var(--surface-200); }
+.export-button {
+  gap: var(--space-2);
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--surface-100);
+}
+.export-button span:first-child {
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-tint);
+  font: 600 13px/18px monospace;
+}
+.export-button:hover:not(:disabled) { background: var(--primary-tint); }
 #status { font-size: 13px; line-height: 18px; color: var(--text-muted); }
 #status[data-error="true"] { color: var(--error-text); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }

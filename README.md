@@ -4,7 +4,7 @@ App local para revisar imagens geradas no ChatGPT. O ChatGPT identifica os eleme
 
 ## Executar
 
-Com Node.js 22 ou superior, rode `npm start` na pasta do projeto e abra http://127.0.0.1:3000. Não é preciso instalar dependências nem configurar uma chave de API. A imagem e o JSON são lidos pelo navegador durante a edição. Bloqueie a revisão ou baixe o JSON para guardar as anotações antes de fechar a página.
+Com Node.js 22 ou superior, rode `npm start` na pasta do projeto e abra http://127.0.0.1:3000. Não é preciso instalar dependências nem configurar uma chave de API. A imagem e o JSON são lidos pelo navegador durante a edição. Gere uma chave ou baixe o JSON para guardar o conteúdo selecionado antes de fechar a página.
 
 O editor abre em modo escuro com a imagem de teste Café da Serra. Clique em uma região numerada, escreva uma instrução e baixe a revisão para experimentar o fluxo.
 
@@ -13,10 +13,10 @@ A interface usa a marca, a tipografia, o espaçamento e os raios do [design syst
 ## Revisar uma imagem
 
 1. Gere a imagem no ChatGPT e salve o arquivo. Na mesma conversa, peça o JSON de marcações usando o exemplo abaixo. Se necessário, anexe o arquivo que você salvou.
-2. No app, abra a imagem e o JSON. Clique nas regiões destacadas ou selecione seus nomes na lista de elementos.
-3. Escreva a alteração desejada em cada elemento. Deixe em branco os que devem permanecer como estão.
-4. Clique em **Bloquear revisão**, copie a chave e envie-a ao ChatGPT no mesmo ambiente em que o servidor está disponível. O servidor guarda uma cópia da imagem e das anotações. **Editar novamente** libera o rascunho para novos ajustes. Ao bloquear outra vez, você recebe uma nova chave, e a chave anterior continua apontando para a versão que foi bloqueada.
-5. Se preferir trabalhar com arquivos, use **Baixar JSON** e anexe a imagem original e o JSON no ChatGPT. Você também pode importar esse JSON no app para continuar anotando.
+2. No app, abra a imagem e, se tiver, o JSON de marcações. Selecione uma região ou crie uma anotação com **Marcar**, **Lápis**, **Texto**, **Círculo**, **Quadrado** ou **Seta**. Em **Texto**, escreva na barra de ferramentas antes de posicionar o texto na imagem.
+3. Escreva a observação e ligue a chave do elemento para incluí-lo na revisão. Desligue a chave para editar a observação novamente. **Revisar tudo** liga ou desliga todas as chaves. Use **Edição geral** para instruções sobre a imagem inteira, mesmo com todas as chaves desligadas.
+4. No rodapé, clique em **Gerar chave** e cole a chave no chat no mesmo ambiente em que o servidor está disponível. Cada chave registra a imagem original, a edição geral e os elementos ligados naquele momento. Alterações posteriores exigem uma nova chave.
+5. Se preferir trabalhar com arquivos, use **Baixar JSON** no rodapé e anexe o JSON com a imagem original no chat. O arquivo contém a edição geral e os elementos ligados.
 
 ### Ler uma revisão pela chave
 
@@ -50,6 +50,6 @@ O canto superior esquerdo é `(0, 0)`. Os valores vão de 0 a 100. `width` e `he
 
 ### Pedido de revisão para o ChatGPT
 
-> Use a imagem original anexada e o JSON de revisão. Aplique as instruções do campo `instruction` apenas aos elementos em que esse campo esteja preenchido. Use os nomes e retângulos do JSON para localizar cada elemento. Preserve o restante da imagem tanto quanto possível. Gere e devolva a imagem revisada.
+> Use a imagem original e a revisão. Aplique a instrução `generalInstruction` à imagem inteira. Para os elementos ligados, use `instruction` e `annotation`, quando presentes, junto do nome e das coordenadas para orientar a edição. As formas desenhadas são referências de revisão. Gere e devolva a imagem revisada.
 
 Em uma nova rodada, peça as marcações com base na nova imagem, pois os elementos podem ter mudado de posição.

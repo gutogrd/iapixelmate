@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseProject } from './public/project.js';
+import { parseProject, reviewSelection } from './public/project.js';
 
 const directory = process.env.REVIEW_DIR
   ? resolve(process.env.REVIEW_DIR)
@@ -41,7 +41,7 @@ async function save(project, image) {
 async function createRevision(request, response) {
   const type = request.headers['content-type'] || '';
   if (request.headers['x-pixelmate'] !== '1' || request.headers['sec-fetch-site'] === 'cross-site') {
-    return send(response, 403, { error: 'Abra o IA Pixelmate para bloquear uma revisão.' });
+    return send(response, 403, { error: 'Abra o IA Pixelmate para gerar uma chave de revisão.' });
   }
   if (!type.toLowerCase().startsWith('multipart/form-data;')) {
     return send(response, 415, { error: 'Formulário de revisão inválido.' });
@@ -68,9 +68,9 @@ async function createRevision(request, response) {
     if (typeof data !== 'string' || Buffer.byteLength(data) > maxProject || !(image instanceof File)) {
       return send(response, 400, { error: 'Inclua a revisão e a imagem original.' });
     }
-    review = parseProject(JSON.parse(data));
-    if (!review.image || !review.elements.some((element) => element.instruction.trim())) {
-      return send(response, 400, { error: 'Anote pelo menos um elemento antes de bloquear.' });
+    review = reviewSelection(parseProject(JSON.parse(data)));
+    if (!review.image || (!review.generalInstruction && !review.elements.length)) {
+      return send(response, 400, { error: 'Ligue pelo menos um elemento ou escreva uma instrução geral.' });
     }
   } catch {
     return send(response, 400, { error: 'Não foi possível ler a revisão enviada.' });

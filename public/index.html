@@ -16,25 +16,12 @@
       <span class="brand-name"><span>IA</span> Pixelmate</span>
       <span class="brand-gc"><img src="/gc-logo.png" alt="GC" width="24" height="24"></span>
     </div>
-    <div class="review-actions">
-      <button id="export" class="button secondary" type="button" disabled>Baixar JSON ↓</button>
-      <button id="lock" class="button primary" type="button" disabled>Bloquear revisão</button>
-    </div>
   </header>
   <main>
     <div class="intro">
       <h1>Revisão de imagem</h1>
-      <p>Abra a imagem e as marcações do ChatGPT. Clique nas regiões que você quer ajustar.</p>
+      <p>Marque a imagem e ligue a chave dos elementos que o ChatGPT deve revisar.</p>
     </div>
-    <section id="locked-review" class="locked-review" aria-labelledby="lock-title" hidden>
-      <h2 id="lock-title">Revisão bloqueada</h2>
-      <p>Envie esta chave no chat para que o ChatGPT leia as anotações e a imagem original.</p>
-      <div class="review-actions">
-        <input id="review-key" type="text" aria-label="Chave de revisão" readonly>
-        <button id="copy-key" class="button primary" type="button">Copiar chave</button>
-        <button id="edit-again" class="button secondary" type="button">Editar novamente</button>
-      </div>
-    </section>
     <div class="workspace">
       <section class="canvas" aria-label="Imagem e marcações">
         <div class="canvas-toolbar">
@@ -46,11 +33,25 @@
           </label>
           <button id="actual-size" class="button secondary" type="button" aria-controls="stage" aria-pressed="false" disabled>Tamanho real</button>
         </div>
+        <div id="drawing-tools" class="drawing-tools" role="group" aria-label="Ferramentas da imagem" hidden>
+          <button class="tool" type="button" data-tool="select" aria-pressed="true"><span aria-hidden="true">↖</span> Selecionar</button>
+          <button class="tool" type="button" data-tool="mark" aria-pressed="false"><span aria-hidden="true">⊹</span> Marcar</button>
+          <button class="tool" type="button" data-tool="pencil" aria-pressed="false"><span aria-hidden="true">✎</span> Lápis</button>
+          <button class="tool" type="button" data-tool="text" aria-pressed="false"><span aria-hidden="true">T</span> Texto</button>
+          <button class="tool" type="button" data-tool="circle" aria-pressed="false"><span aria-hidden="true">◯</span> Círculo</button>
+          <button class="tool" type="button" data-tool="rectangle" aria-pressed="false"><span aria-hidden="true">□</span> Quadrado</button>
+          <button class="tool" type="button" data-tool="arrow" aria-pressed="false"><span aria-hidden="true">↗</span> Seta</button>
+          <button id="undo" class="tool" type="button" disabled><span aria-hidden="true">↶</span> Desfazer</button>
+          <label class="drawing-text" hidden>Texto na imagem
+            <input id="drawing-text" type="text" maxlength="120" placeholder="Escreva e posicione na imagem">
+          </label>
+        </div>
         <div id="stage" class="stage" role="region" aria-label="Área de visualização da imagem" tabindex="0">
           <div class="stage-content">
             <div id="empty">Abra uma imagem PNG, JPEG ou WebP.</div>
             <div id="picture" hidden>
               <img id="preview" alt="Imagem original em revisão" draggable="false">
+              <canvas id="drawing-layer" aria-hidden="true"></canvas>
               <div id="markers" aria-label="Regiões da imagem"></div>
             </div>
           </div>
@@ -61,19 +62,51 @@
           <span id="counter"></span>
         </div>
       </section>
-      <section class="controls" aria-labelledby="elements-heading">
-        <h2 id="elements-heading">Elementos</h2>
-        <p id="empty-elements">Importe as marcações para começar.</p>
-        <div id="elements" aria-label="Lista de elementos"></div>
-        <div id="details" hidden>
-          <h3 id="element-name"></h3>
-          <p id="element-description" hidden></p>
-          <label for="instruction">O que deve mudar?</label>
-          <textarea id="instruction" maxlength="2000" rows="5" placeholder="Ex.: substitua o título por “Ofertas de dezembro”."></textarea>
+      <aside class="review-sidebar" aria-label="Instruções de revisão">
+        <section class="controls" aria-labelledby="general-heading">
+          <h2 id="general-heading">Edição geral</h2>
+          <label class="visually-hidden" for="general-instruction">Instrução para a imagem inteira</label>
+          <textarea id="general-instruction" maxlength="3000" rows="4" placeholder="Descreva o que mudar na imagem inteira."></textarea>
+        </section>
+        <section class="controls" aria-labelledby="elements-heading">
+          <div class="element-heading">
+            <h2 id="elements-heading">Elementos</h2>
+            <label class="master-switch">
+              <input id="review-all" class="switch" type="checkbox" disabled> Revisar tudo
+            </label>
+          </div>
+          <p id="empty-elements">Importe marcações ou desenhe na imagem.</p>
+          <div id="elements" aria-label="Lista de elementos"></div>
+          <div id="details" hidden>
+            <h3 id="element-name"></h3>
+            <p id="element-description" hidden></p>
+            <label for="instruction">O que deve mudar?</label>
+            <textarea id="instruction" maxlength="2000" rows="4" placeholder="Ex.: substitua o título por “Ofertas de dezembro”."></textarea>
+            <p id="locked-note" hidden>Desligue a chave deste elemento para editar a observação.</p>
+            <button id="remove-annotation" class="button secondary" type="button" hidden>Excluir anotação</button>
+          </div>
+        </section>
+      </aside>
+    </div>
+    <footer class="review-footer" aria-label="Enviar revisão">
+      <div class="review-summary">
+        <strong>Enviar para o ChatGPT</strong>
+        <p id="review-summary">Ligue as chaves dos elementos ou escreva uma instrução geral.</p>
+      </div>
+      <div class="review-actions">
+        <button id="export" class="button export-button" type="button" disabled><span aria-hidden="true">{ }</span> Baixar JSON <span aria-hidden="true">↓</span></button>
+        <button id="lock" class="button primary" type="button" disabled>Gerar chave</button>
+      </div>
+      <section id="locked-review" class="locked-review" aria-labelledby="lock-title" hidden>
+        <h2 id="lock-title">Chave desta revisão</h2>
+        <p>Cole no chat para enviar a edição geral, os elementos ligados e a imagem original.</p>
+        <div class="review-actions">
+          <input id="review-key" type="text" aria-label="Chave de revisão" readonly>
+          <button id="copy-key" class="button secondary" type="button">Copiar chave</button>
         </div>
       </section>
-    </div>
-    <p id="status" role="status" aria-live="polite"></p>
+      <p id="status" role="status" aria-live="polite"></p>
+    </footer>
   </main>
 </body>
 </html>

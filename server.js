@@ -8,6 +8,7 @@ const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/editor.js', ['editor.js', 'text/javascript; charset=utf-8']],
+  ['/drawing.js', ['drawing.js', 'text/javascript; charset=utf-8']],
   ['/project.js', ['project.js', 'text/javascript; charset=utf-8']],
   ['/gc-logo.png', ['gc-logo.png', 'image/png']],
   ['/pixelmate-symbol.png', ['pixelmate-symbol.png', 'image/png']],
