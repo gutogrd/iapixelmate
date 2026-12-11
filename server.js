@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { handleRevision } from './revisions.js';
 
 const host = process.env.HOST || '127.0.0.1';
 const port = Number(process.env.PORT || 3000);
@@ -7,6 +8,7 @@ const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/editor.js', ['editor.js', 'text/javascript; charset=utf-8']],
+  ['/project.js', ['project.js', 'text/javascript; charset=utf-8']],
   ['/gc-logo.png', ['gc-logo.png', 'image/png']],
   ['/fonts/inter.woff2', ['fonts/inter.woff2', 'font/woff2']],
   ['/demo/cafe-da-serra.jpg', ['demo/cafe-da-serra.jpg', 'image/jpeg']],
@@ -16,6 +18,7 @@ const assets = new Map([
 const server = createServer(async (request, response) => {
   response.setHeader('X-Content-Type-Options', 'nosniff');
   response.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+  if (request.url.startsWith('/api/')) return handleRevision(request, response);
   const asset = request.method === 'GET' && assets.get(request.url);
   if (!asset) {
     response.writeHead(404);

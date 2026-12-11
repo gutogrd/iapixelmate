@@ -42,6 +42,7 @@ button:disabled { cursor: default; opacity: .5; }
 :focus-visible, .file-button:has(:focus-visible) { outline: 2px solid var(--primary); outline-offset: 3px; }
 .masthead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
@@ -56,6 +57,26 @@ main { width: min(1180px, 100% - 2 * var(--space-6)); margin: var(--space-8) aut
 .intro { margin-bottom: var(--space-6); }
 h1 { margin: 0; font-size: 32px; line-height: 40px; font-weight: 700; }
 .intro p { margin: var(--space-2) 0 0; color: var(--text-muted); }
+.review-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.locked-review {
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-200);
+}
+.locked-review h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; }
+.locked-review p { margin: var(--space-2) 0; color: var(--text-muted); }
+#review-key {
+  width: min(100%, 16rem);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-100);
+  color: var(--text);
+  font: 14px/18px monospace;
+}
+.file-button:has(input:disabled) { opacity: .5; cursor: default; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 325px); gap: var(--space-4); align-items: start; }
 .canvas, .controls { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-200); overflow: hidden; }
 .canvas-toolbar, .canvas-footer {
@@ -128,7 +149,7 @@ h1 { margin: 0; font-size: 32px; line-height: 40px; font-weight: 700; }
       transparent 18px 24px
     ) 0 0 / 72px 100%;
     mask-image: linear-gradient(to bottom, #000, transparent 32%, transparent 68%, #000);
-    animation: selection-waves 2.8s linear infinite;
+    animation: selection-waves 2.8s linear infinite, selection-fade-in 450ms ease-out both;
   }
   :is(.marker, .element)[aria-pressed="true"]::after {
     width: 45%;
@@ -139,9 +160,14 @@ h1 { margin: 0; font-size: 32px; line-height: 40px; font-weight: 700; }
 @keyframes selection-waves {
   to { background-position-x: 72px; }
 }
+@keyframes selection-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 @keyframes selection-sweep {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(230%); }
+  from { transform: translateX(-100%); opacity: 0; }
+  30%, 70% { opacity: 1; }
+  to { transform: translateX(230%); opacity: 0; }
 }
 .number {
   display: grid;

@@ -4,7 +4,7 @@ App local para revisar imagens geradas no ChatGPT. O ChatGPT identifica os eleme
 
 ## Executar
 
-Com Node.js 22 ou superior, rode `npm start` na pasta do projeto e abra http://127.0.0.1:3000. Não é preciso instalar dependências nem configurar uma chave de API. A imagem e o JSON são lidos pelo navegador. Baixe a revisão antes de fechar a página para guardar as anotações.
+Com Node.js 22 ou superior, rode `npm start` na pasta do projeto e abra http://127.0.0.1:3000. Não é preciso instalar dependências nem configurar uma chave de API. A imagem e o JSON são lidos pelo navegador durante a edição. Bloqueie a revisão ou baixe o JSON para guardar as anotações antes de fechar a página.
 
 O editor abre em modo escuro com a imagem de teste Café da Serra. Clique em uma região numerada, escreva uma instrução e baixe a revisão para experimentar o fluxo.
 
@@ -15,7 +15,14 @@ A interface usa a marca, a tipografia, o espaçamento e os raios do [design syst
 1. Gere a imagem no ChatGPT e salve o arquivo. Na mesma conversa, peça o JSON de marcações usando o exemplo abaixo. Se necessário, anexe o arquivo que você salvou.
 2. No app, abra a imagem e o JSON. Clique nas regiões destacadas ou selecione seus nomes na lista de elementos.
 3. Escreva a alteração desejada em cada elemento. Deixe em branco os que devem permanecer como estão.
-4. Clique em **Baixar revisão**. Anexe a imagem original e o JSON exportado no ChatGPT e solicite a versão revisada. Você também pode reabrir esse JSON no app para continuar anotando.
+4. Clique em **Bloquear revisão**, copie a chave e envie-a ao ChatGPT no mesmo ambiente em que o servidor está disponível. O servidor guarda uma cópia da imagem e das anotações. **Editar novamente** libera o rascunho para novos ajustes. Ao bloquear outra vez, você recebe uma nova chave, e a chave anterior continua apontando para a versão que foi bloqueada.
+5. Se preferir trabalhar com arquivos, use **Baixar JSON** e anexe a imagem original e o JSON no ChatGPT. Você também pode importar esse JSON no app para continuar anotando.
+
+### Ler uma revisão pela chave
+
+Use `GET /api/revisoes` para ler as anotações ou `GET /api/revisoes/imagem` para obter a imagem original. Envie a chave no cabeçalho `Authorization: Bearer <chave>`. Qualquer pessoa que tenha a chave e acesso ao servidor pode ler a revisão correspondente.
+
+As revisões ficam no diretório local `.revisoes/`, fora da pasta pública, ou no caminho indicado por `REVIEW_DIR`. Use um diretório persistente se precisar manter as chaves entre reinícios ou mudanças de ambiente.
 
 ### Pedido de marcação para o ChatGPT
 

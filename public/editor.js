@@ -1,3 +1,5 @@
+import { parseProject } from './project.js';
+
 const byId = (id) => document.getElementById(id);
 const imageInput = byId('image');
 const projectInput = byId('project');
@@ -8,6 +10,8 @@ const markers = byId('markers');
 const elements = byId('elements');
 const instruction = byId('instruction');
 const exportButton = byId('export');
+const lockButton = byId('lock');
+const keyField = byId('review-key');
 const imageTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
 let image;
@@ -16,36 +20,13 @@ let demoProject;
 let selectedId;
 let imageRequest = 0;
 let projectRequest = 0;
+let locking = false;
+let reviewKey;
 
 function report(message, error = false) {
   const status = byId('status');
   status.textContent = message;
   status.dataset.error = error;
-}
-
-function parseProject(data) {
-  if (data?.version !== 1 || !Array.isArray(data.elements) || data.elements.length < 1 || data.elements.length > 100) {
-    throw new Error('Use um JSON da versão 1 com 1 a 100 elementos.');
-  }
-  if (data.image !== undefined && (typeof data.image !== 'string' || !data.image.trim() || data.image.length > 255)) {
-    throw new Error('Informe um nome de arquivo de imagem válido.');
-  }
-  const ids = new Set();
-  const entries = data.elements.map((item, index) => {
-    const { id, label, x, y, width, height, description = '', instruction: note = '' } = item ?? {};
-    const coordinates = [x, y, width, height];
-    const validArea = coordinates.every((value) => Number.isFinite(value) && value >= 0 && value <= 100)
-      && width > 0 && height > 0 && x + width <= 100 && y + height <= 100;
-    if (typeof id !== 'string' || !id.trim() || id.length > 100 || ids.has(id)
-      || typeof label !== 'string' || !label.trim() || label.length > 120
-      || typeof description !== 'string' || description.length > 500
-      || typeof note !== 'string' || note.length > 2000 || !validArea) {
-      throw new Error('O elemento ' + (index + 1) + ' tem campos ou coordenadas inválidos.');
-    }
-    ids.add(id);
-    return { id, label, description, x, y, width, height, instruction: note };
-  });
-  return { version: 1, image: data.image, elements: entries };
 }
 
 function selected() {
@@ -55,11 +36,24 @@ function selected() {
 function updateCount() {
   const count = project?.elements.filter((element) => element.instruction.trim()).length ?? 0;
   exportButton.disabled = !image || !count;
+  lockButton.disabled = !image || !count || locking || Boolean(reviewKey);
   byId('counter').textContent = project ? count + ' de ' + project.elements.length + ' anotados' : '';
   elements.querySelectorAll('button').forEach((button, index) => {
     const annotated = Boolean(project.elements[index].instruction.trim());
     button.querySelector('small').textContent = annotated ? 'Anotado' : '';
   });
+}
+
+function updateLockControls() {
+  const readOnly = locking || Boolean(reviewKey);
+  imageInput.disabled = readOnly;
+  projectInput.disabled = readOnly;
+  instruction.readOnly = readOnly;
+  lockButton.hidden = Boolean(reviewKey);
+  lockButton.textContent = locking ? 'Bloqueando…' : 'Bloquear revisão';
+  byId('locked-review').hidden = !reviewKey;
+  keyField.value = reviewKey || '';
+  updateCount();
 }
 
 function select(id) {
@@ -126,9 +120,9 @@ function reportPair(message) {
   report(message);
 }
 
-function showImage(name, url, isDemo = false) {
+function showImage(name, url, isDemo = false, file) {
   if (image) URL.revokeObjectURL(image.url);
-  image = { name, url };
+  image = { name, url, file };
   preview.src = url;
   byId('filename').textContent = isDemo ? 'Imagem de teste · Café da Serra' : name;
   byId('demo-download').hidden = !isDemo;
@@ -152,7 +146,7 @@ actualSize.addEventListener('click', () => {
 imageInput.addEventListener('change', async () => {
   const file = imageInput.files[0];
   imageInput.value = '';
-  if (!file) return;
+  if (!file || imageInput.disabled) return;
   const request = ++imageRequest;
   if (!imageTypes.has(file.type) || !file.size || file.size > 30 * 1024 * 1024) {
     return report('Escolha uma imagem PNG, JPEG ou WebP de até 30 MB.', true);
@@ -168,25 +162,25 @@ imageInput.addEventListener('change', async () => {
     if (request === imageRequest) report('Não foi possível abrir a imagem.', true);
     return;
   }
-  if (request !== imageRequest) return URL.revokeObjectURL(url);
+  if (request !== imageRequest || imageInput.disabled) return URL.revokeObjectURL(url);
   if (demoProject && project === demoProject && file.name !== demoProject.image) {
     project = undefined;
     selectedId = undefined;
     render();
   }
-  showImage(file.name, url);
+  showImage(file.name, url, false, file);
   reportPair(project ? '' : 'Agora abra o JSON com as marcações do ChatGPT.');
 });
 
 projectInput.addEventListener('change', async () => {
   const file = projectInput.files[0];
   projectInput.value = '';
-  if (!file) return;
+  if (!file || projectInput.disabled) return;
   const request = ++projectRequest;
   try {
     if (file.size > 1024 * 1024) throw new Error('O JSON deve ter até 1 MB.');
     const text = await file.text();
-    if (request !== projectRequest) return;
+    if (request !== projectRequest || projectInput.disabled) return;
     let data;
     try {
       data = JSON.parse(text);
@@ -204,24 +198,78 @@ projectInput.addEventListener('change', async () => {
 
 instruction.addEventListener('input', () => {
   const element = selected();
-  if (!element) return;
+  if (!element || instruction.readOnly) return;
   element.instruction = instruction.value;
   updateCount();
 });
 
-exportButton.addEventListener('click', () => {
-  const data = {
+function reviewData() {
+  return {
     ...project,
     image: image.name,
     elements: project.elements.map((element) => ({ ...element, instruction: element.instruction.trim() })),
   };
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' }));
+}
+
+exportButton.addEventListener('click', () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(reviewData(), null, 2) + '\n'], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
   link.download = image.name.replace(/\.[^.]+$/, '') + '-revisao.json';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   reportPair('Anexe o JSON e a imagem original no ChatGPT para solicitar a revisão.');
+});
+
+lockButton.addEventListener('click', async () => {
+  if (lockButton.disabled) return;
+  locking = true;
+  updateLockControls();
+  report('Salvando a revisão…');
+  try {
+    const data = new FormData();
+    data.set('review', JSON.stringify(reviewData()));
+    if (image.file) {
+      data.set('image', image.file);
+    } else {
+      const original = await fetch(image.url);
+      if (!original.ok) throw new Error('Não foi possível ler a imagem original.');
+      data.set('image', await original.blob(), image.name);
+    }
+    const response = await fetch('/api/revisoes', {
+      method: 'POST',
+      headers: { 'X-Pixelmate': '1' },
+      body: data,
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Não foi possível bloquear a revisão.');
+    reviewKey = result.key;
+    report('Revisão bloqueada. Compartilhe a chave no chat.');
+  } catch (error) {
+    report(error.message || 'Não foi possível bloquear a revisão.', true);
+  } finally {
+    locking = false;
+    updateLockControls();
+    if (reviewKey) byId('copy-key').focus();
+  }
+});
+
+byId('copy-key').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(reviewKey);
+    report('Chave copiada.');
+  } catch {
+    keyField.focus();
+    keyField.select();
+    report('Chave selecionada. Use o comando de copiar.');
+  }
+});
+
+byId('edit-again').addEventListener('click', () => {
+  reviewKey = undefined;
+  updateLockControls();
+  lockButton.focus();
+  report('Edição liberada. Bloqueie novamente para gerar outra chave.');
 });
 
 async function loadDemo() {
