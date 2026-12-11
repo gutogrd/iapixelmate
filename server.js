@@ -7,6 +7,8 @@ const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/editor.js', ['editor.js', 'text/javascript; charset=utf-8']],
+  ['/demo/cafe-da-serra.jpg', ['demo/cafe-da-serra.jpg', 'image/jpeg']],
+  ['/demo/marcacoes.json', ['demo/marcacoes.json', 'application/json; charset=utf-8']],
 ]);
 
 const server = createServer(async (request, response) => {

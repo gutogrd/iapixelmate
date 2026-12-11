@@ -10,6 +10,7 @@ const imageTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
 let image;
 let project;
+let demoProject;
 let selectedId;
 let imageRequest = 0;
 let projectRequest = 0;
@@ -123,6 +124,17 @@ function reportPair(message) {
   report(message);
 }
 
+function showImage(name, url, isDemo = false) {
+  if (image) URL.revokeObjectURL(image.url);
+  image = { name, url };
+  preview.src = url;
+  byId('filename').textContent = isDemo ? 'Imagem de teste · Café da Serra' : name;
+  byId('demo-download').hidden = !isDemo;
+  byId('picture').hidden = false;
+  byId('empty').hidden = true;
+  updateCount();
+}
+
 imageInput.addEventListener('change', async () => {
   const file = imageInput.files[0];
   imageInput.value = '';
@@ -143,13 +155,12 @@ imageInput.addEventListener('change', async () => {
     return;
   }
   if (request !== imageRequest) return URL.revokeObjectURL(url);
-  if (image) URL.revokeObjectURL(image.url);
-  image = { name: file.name, url };
-  preview.src = url;
-  byId('filename').textContent = file.name;
-  byId('picture').hidden = false;
-  byId('empty').hidden = true;
-  updateCount();
+  if (demoProject && project === demoProject && file.name !== demoProject.image) {
+    project = undefined;
+    selectedId = undefined;
+    render();
+  }
+  showImage(file.name, url);
   reportPair(project ? '' : 'Agora abra o JSON com as marcações do ChatGPT.');
 });
 
@@ -198,3 +209,23 @@ exportButton.addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   reportPair('Anexe o JSON e a imagem original no ChatGPT para solicitar a revisão.');
 });
+
+async function loadDemo() {
+  const imageUrl = '/demo/cafe-da-serra.jpg';
+  const candidate = new Image();
+  candidate.src = imageUrl;
+  try {
+    const [response] = await Promise.all([fetch('/demo/marcacoes.json'), candidate.decode()]);
+    if (!response.ok) throw new Error('Marcações indisponíveis.');
+    const mapping = parseProject(await response.json());
+    if (imageRequest || projectRequest) return;
+    demoProject = mapping;
+    project = demoProject;
+    showImage(mapping.image, imageUrl, true);
+    render();
+  } catch {
+    if (!imageRequest && !projectRequest) report('Não foi possível carregar o exemplo. Você pode abrir seus próprios arquivos.', true);
+  }
+}
+
+void loadDemo();

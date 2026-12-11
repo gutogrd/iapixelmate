@@ -6,6 +6,8 @@ App local para revisar imagens geradas no ChatGPT. O ChatGPT identifica os eleme
 
 Com Node.js 22 ou superior, rode `npm start` na pasta do projeto e abra http://127.0.0.1:3000. Não é preciso instalar dependências nem configurar uma chave de API. A imagem e o JSON são lidos pelo navegador. Baixe a revisão antes de fechar a página para guardar as anotações.
 
+O editor abre em modo escuro com a imagem de teste Café da Serra. Clique em uma região numerada, escreva uma instrução e baixe a revisão para experimentar o fluxo.
+
 ## Revisar uma imagem
 
 1. Gere a imagem no ChatGPT e salve o arquivo. Na mesma conversa, peça o JSON de marcações usando o exemplo abaixo. Se necessário, anexe o arquivo que você salvou.
