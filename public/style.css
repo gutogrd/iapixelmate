@@ -113,14 +113,14 @@ h1 { margin: 0; font-size: 32px; line-height: 40px; font-weight: 700; }
 .marker:hover, .marker[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-tint); }
 .marker[aria-pressed="true"] { z-index: 1; overflow: hidden; }
 @media (prefers-reduced-motion: no-preference) {
-  .marker[aria-pressed="true"]::before,
-  .marker[aria-pressed="true"]::after {
+  :is(.marker, .element)[aria-pressed="true"]::before,
+  :is(.marker, .element)[aria-pressed="true"]::after {
     content: "";
     position: absolute;
     inset: 0;
     pointer-events: none;
   }
-  .marker[aria-pressed="true"]::before {
+  :is(.marker, .element)[aria-pressed="true"]::before {
     background: repeating-radial-gradient(
       ellipse 72px 145% at -12px 50%,
       transparent 0 15px,
@@ -130,7 +130,7 @@ h1 { margin: 0; font-size: 32px; line-height: 40px; font-weight: 700; }
     mask-image: linear-gradient(to bottom, #000, transparent 32%, transparent 68%, #000);
     animation: selection-waves 2.8s linear infinite;
   }
-  .marker[aria-pressed="true"]::after {
+  :is(.marker, .element)[aria-pressed="true"]::after {
     width: 45%;
     background: linear-gradient(105deg, transparent, var(--primary-tint), transparent);
     animation: selection-sweep 4s linear infinite;
@@ -163,7 +163,13 @@ h1 { margin: 0; font-size: 32px; line-height: 40px; font-weight: 700; }
 .element { display: flex; align-items: center; text-align: left; gap: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-2); background: var(--surface-100); color: inherit; }
 .element span:nth-child(2) { overflow-wrap: anywhere; }
 .element small { margin-left: auto; color: var(--primary); }
-.element[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-tint); }
+.element[aria-pressed="true"] {
+  position: relative;
+  overflow: hidden;
+  border-color: var(--primary);
+  background: var(--primary-tint);
+}
+.element[aria-pressed="true"] > * { position: relative; z-index: 1; }
 #details { display: grid; gap: var(--space-2); border-top: 1px solid var(--border); padding-top: var(--space-4); }
 #details h3 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
 .controls label { font-size: 13px; line-height: 18px; font-weight: 600; }
