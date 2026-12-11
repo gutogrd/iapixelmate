@@ -106,14 +106,32 @@
         </div>
         <section id="locked-review" class="locked-review" aria-labelledby="lock-title" hidden>
           <h2 id="lock-title">Chave desta revisão</h2>
-          <p>Cole no chat para enviar a edição geral, os elementos ligados e a imagem original.</p>
+          <p>O pedido inclui a chave e pede ao ChatGPT que devolva a imagem ao Pixelmate.</p>
           <div class="review-actions">
             <input id="review-key" type="text" aria-label="Chave de revisão" readonly>
-            <button id="copy-key" class="button secondary" type="button">Copiar chave</button>
+            <button id="copy-key" class="button secondary" type="button">Copiar pedido para o chat</button>
           </div>
+          <textarea id="chat-request" aria-label="Pedido para o ChatGPT" readonly hidden></textarea>
         </section>
         <p id="status" role="status" aria-live="polite"></p>
       </footer>
+      <section class="history-panel" aria-labelledby="history-title">
+        <div class="history-heading">
+          <h2 id="history-title">Histórico de alterações</h2>
+          <button id="refresh-history" class="button secondary" type="button" hidden>Atualizar</button>
+        </div>
+        <p id="history-empty">As revisões aparecem aqui quando você gera uma chave.</p>
+        <ul id="history-list"></ul>
+        <details>
+          <summary>Abrir resultado por chave</summary>
+          <form id="open-result" class="review-actions">
+            <label class="visually-hidden" for="result-key">Chave da imagem revisada</label>
+            <input id="result-key" required placeholder="PM-…" spellcheck="false" autocomplete="off">
+            <button class="button secondary" type="submit">Abrir imagem revisada</button>
+          </form>
+        </details>
+        <p id="history-status" role="status" aria-live="polite"></p>
+      </section>
     </div>
   </main>
 </body>

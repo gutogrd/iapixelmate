@@ -7,6 +7,6 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
     "dev": "node --watch --env-file-if-exists=.env server.js",
-    "check": "node --check server.js && node --check revisions.js && node --check public/project.js && node --check public/drawing.js && node --check public/editor.js"
+    "check": "node --check server.js && node --check revisions.js && node --check public/project.js && node --check public/drawing.js && node --check public/history.js && node --check public/editor.js"
   }
 }

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { access, link, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseProject, reviewSelection } from './public/project.js';
@@ -11,6 +11,7 @@ const maxImage = 30 * 1024 * 1024;
 const maxProject = 1024 * 1024;
 const maxBody = maxImage + maxProject + 16 * 1024;
 const keyPattern = /^PM-[A-Za-z0-9_-]{22}$/;
+const resultPath = '/api/revisoes/resultado';
 
 function send(response, status, data) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -21,6 +22,18 @@ function imageType(buffer) {
   if (buffer.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
   if (buffer.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) return 'image/jpeg';
   if (buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+}
+
+async function requestBytes(request, limit) {
+  if (Number(request.headers['content-length']) > limit) return;
+  let length = 0;
+  const chunks = [];
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    length += chunk.length;
+    if (length > limit) return;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, length);
 }
 
 async function save(project, image) {
@@ -46,23 +59,15 @@ async function createRevision(request, response) {
   if (!type.toLowerCase().startsWith('multipart/form-data;')) {
     return send(response, 415, { error: 'Formulário de revisão inválido.' });
   }
-  if (Number(request.headers['content-length']) > maxBody) {
+  const payload = await requestBytes(request, maxBody);
+  if (!payload) {
     return send(response, 413, { error: 'A imagem deve ter até 30 MB e o JSON até 1 MB.' });
-  }
-  let length = 0;
-  const chunks = [];
-  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
-    length += chunk.length;
-    if (length > maxBody) {
-      return send(response, 413, { error: 'A imagem deve ter até 30 MB e o JSON até 1 MB.' });
-    }
-    chunks.push(chunk);
   }
 
   let review;
   let image;
   try {
-    const form = await new Response(Buffer.concat(chunks), { headers: { 'Content-Type': type } }).formData();
+    const form = await new Response(payload, { headers: { 'Content-Type': type } }).formData();
     const data = form.get('review');
     image = form.get('image');
     if (typeof data !== 'string' || Buffer.byteLength(data) > maxProject || !(image instanceof File)) {
@@ -84,6 +89,32 @@ async function createRevision(request, response) {
   return send(response, 201, { key: await save(review, bytes) });
 }
 
+async function uploadResult(request, response, folder) {
+  await access(join(folder, 'review.json'));
+  const bytes = await requestBytes(request, maxImage);
+  if (!bytes) return send(response, 413, { error: 'A imagem revisada deve ter até 30 MB.' });
+  const type = imageType(bytes);
+  if (!type || type !== request.headers['content-type']) {
+    return send(response, 415, { error: 'Envie a imagem revisada como PNG, JPEG ou WebP.' });
+  }
+  const temporary = join(folder, '.result-' + randomBytes(8).toString('hex'));
+  const result = join(folder, 'result');
+  try {
+    await writeFile(temporary, bytes, { mode: 0o600, flag: 'wx' });
+    try {
+      await link(temporary, result);
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      if (!(await readFile(result)).equals(bytes)) {
+        return send(response, 409, { error: 'Esta revisão já tem um resultado. Gere uma nova chave para outra versão.' });
+      }
+    }
+  } finally {
+    await rm(temporary, { force: true });
+  }
+  return send(response, 200, { ready: true });
+}
+
 export async function handleRevision(request, response) {
   response.setHeader('Cache-Control', 'no-store');
 
@@ -91,20 +122,35 @@ export async function handleRevision(request, response) {
     if (request.method === 'POST' && request.url === '/api/revisoes') {
       return await createRevision(request, response);
     }
-    const image = request.url === '/api/revisoes/imagem';
-    if (request.method !== 'GET' || (!image && request.url !== '/api/revisoes')) {
+    const result = request.url === resultPath;
+    const original = request.url === '/api/revisoes/imagem';
+    const review = request.url === '/api/revisoes';
+    if (!(request.method === 'GET' && (result || original || review)) && !(['HEAD', 'POST'].includes(request.method) && result)) {
       return send(response, 404, { error: 'Rota não encontrada.' });
     }
     const key = request.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
     if (!keyPattern.test(key || '')) {
       return send(response, 401, { error: 'Informe uma chave de revisão válida.' });
     }
-    const body = await readFile(join(directory, key, image ? 'image' : 'review.json'));
-    response.writeHead(200, { 'Content-Type': image ? imageType(body) : 'application/json; charset=utf-8' });
+    const folder = join(directory, key);
+    if (request.method === 'POST') return await uploadResult(request, response, folder);
+    if (request.method === 'HEAD') {
+      await access(join(folder, 'result'));
+      response.writeHead(200);
+      return response.end();
+    }
+    const body = await readFile(join(folder, result ? 'result' : original ? 'image' : 'review.json'));
+    if (review) response.setHeader('Link', '<' + resultPath + '>; rel="related"; title="Imagem revisada"');
+    response.writeHead(200, { 'Content-Type': review ? 'application/json; charset=utf-8' : imageType(body) });
     response.end(body);
   } catch (error) {
     if (response.destroyed || response.headersSent) return;
-    if (error.code === 'ENOENT') return send(response, 404, { error: 'Revisão não encontrada.' });
+    if (error.code === 'ENOENT') {
+      const message = request.method === 'GET' && request.url === resultPath
+        ? 'Ainda não há uma imagem revisada para esta chave.'
+        : 'Revisão não encontrada.';
+      return send(response, 404, { error: message });
+    }
     console.error('Erro ao acessar revisão:', error.code || error.name);
     send(response, 500, { error: 'Não foi possível acessar a revisão.' });
   } finally {

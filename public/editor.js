@@ -1,4 +1,5 @@
 import { setupDrawing } from './drawing.js';
+import { fetchRevision, setupHistory } from './history.js';
 import { maxElements, parseProject, reviewSelection } from './project.js';
 
 const byId = (id) => document.getElementById(id);
@@ -45,6 +46,7 @@ function selected() {
 function setKey(key = '') {
   keyField.value = key;
   byId('locked-review').hidden = !key;
+  byId('chat-request').hidden = true;
 }
 
 function updateReview() {
@@ -444,7 +446,8 @@ keyButton.addEventListener('click', async () => {
   report('Salvando a revisão…');
   try {
     const data = new FormData();
-    data.set('review', JSON.stringify(reviewData()));
+    const snapshot = reviewData();
+    data.set('review', JSON.stringify(snapshot));
     if (originalImage.file) {
       data.set('image', originalImage.file);
     } else {
@@ -459,13 +462,14 @@ keyButton.addEventListener('click', async () => {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Não foi possível gerar a chave.');
+    reviewHistory.register(result.key, snapshot);
     if (version !== draftVersion) {
       report('A revisão mudou durante o envio. Gere outra chave.');
       return;
     }
     setKey(result.key);
     byId('copy-key').focus();
-    report('Chave gerada. Envie-a no chat.');
+    report('Chave gerada. Copie o pedido e envie no chat.');
   } catch (error) {
     report(error.message || 'Não foi possível gerar a chave.', true);
   } finally {
@@ -475,15 +479,60 @@ keyButton.addEventListener('click', async () => {
 });
 
 byId('copy-key').addEventListener('click', async () => {
+  const key = keyField.value;
+  const prompt = 'Revise a imagem no IA Pixelmate (' + location.origin + ') usando a chave ' + key + '. ' +
+    'Use Authorization: Bearer ' + key + ' nas três chamadas. Leia GET /api/revisoes e GET /api/revisoes/imagem, ' +
+    'aplique a edição geral e as instruções dos elementos incluídos. Depois devolva a imagem ao mesmo Pixelmate ' +
+    'para uma nova avaliação: envie os bytes da imagem para POST /api/revisoes/resultado com o Content-Type da imagem. ' +
+    'Confirme o envio e indique que posso abrir o resultado no Histórico de alterações.';
   try {
-    await navigator.clipboard.writeText(keyField.value);
-    report('Chave copiada.');
+    await navigator.clipboard.writeText(prompt);
+    report('Pedido copiado.');
   } catch {
-    keyField.focus();
-    keyField.select();
-    report('Chave selecionada. Use o comando de copiar.');
+    const field = byId('chat-request');
+    field.value = prompt;
+    field.hidden = false;
+    field.focus();
+    field.select();
+    report('Pedido selecionado. Use o comando de copiar.');
   }
 });
+
+async function openVersion(key, result) {
+  const version = draftVersion;
+  const [metadata, imageResponse] = await Promise.all([
+    fetchRevision(key),
+    fetchRevision(key, result ? '/resultado' : '/imagem'),
+  ]);
+  if (!metadata.ok) throw new Error('Não foi possível localizar a revisão com esta chave.');
+  if (!imageResponse.ok) {
+    const message = await imageResponse.json().catch(() => ({}));
+    throw new Error(message.error || 'Não foi possível abrir a imagem da revisão.');
+  }
+  const review = parseProject(await metadata.json());
+  const blob = await imageResponse.blob();
+  const extension = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[blob.type];
+  if (!extension) throw new Error('O servidor devolveu um formato de imagem inválido.');
+  const name = result ? review.image.replace(/\.[^.]+$/, '') + '-revisada.' + extension : review.image;
+  const file = new File([blob], name, { type: blob.type });
+  const url = URL.createObjectURL(file);
+  try {
+    const candidate = new Image();
+    candidate.src = url;
+    await candidate.decode();
+    if (version !== draftVersion) throw new Error('O rascunho mudou. Abra a versão novamente quando terminar de editar.');
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
+  imageRequest++;
+  projectRequest++;
+  loadProject(result ? parseProject({ version: 1, image: name, elements: [] }) : review);
+  showImage(file.name, url, false, file);
+  stage.scrollIntoView({ block: 'nearest' });
+  if (result) report('Imagem revisada aberta. Você já pode iniciar uma nova avaliação.');
+  return review;
+}
 
 async function loadDemo() {
   const imageUrl = '/demo/cafe-da-serra.jpg';
@@ -503,4 +552,5 @@ async function loadDemo() {
   }
 }
 
+const reviewHistory = setupHistory({ openVersion });
 void loadDemo();

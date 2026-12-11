@@ -15,12 +15,15 @@ A interface usa a marca, a tipografia e o teal do [design system do GC Hub](http
 1. Gere a imagem no ChatGPT e salve o arquivo. Na mesma conversa, peça o JSON de marcações usando o exemplo abaixo. Se necessário, anexe o arquivo que você salvou.
 2. No app, abra a imagem e, se tiver, o JSON de marcações. Selecione uma região ou crie uma anotação com **Marcar**, **Lápis**, **Texto**, **Círculo**, **Quadrado** ou **Seta**. Em **Texto**, escreva antes de posicionar o texto na imagem. Para reposicionar, selecione **Mover** e arraste a marcação ou use as setas do teclado. **Excluir elemento** remove a seleção. **Desfazer** recupera a última criação, movimentação ou exclusão.
 3. Escreva a observação e ligue a chave do elemento para incluí-lo na revisão. Desligue a chave para editar a observação novamente. **Revisar tudo** liga ou desliga todas as chaves. Use **Edição geral** para instruções sobre a imagem inteira, mesmo com todas as chaves desligadas.
-4. No rodapé, clique em **Gerar chave** e cole a chave no chat no mesmo ambiente em que o servidor está disponível. Cada chave registra a imagem original, a edição geral e os elementos ligados naquele momento. Alterações posteriores exigem uma nova chave.
+4. Clique em **Gerar chave** e em **Copiar pedido para o chat**. Cole o pedido no ChatGPT no mesmo ambiente em que o servidor está disponível. O pedido inclui a instrução de devolver a imagem revisada ao Pixelmate. Cada chave registra a imagem original, a edição geral e os elementos ligados naquele momento. Alterações posteriores exigem uma nova chave.
 5. Se preferir trabalhar com arquivos, use **Baixar JSON** no rodapé e anexe o JSON com a imagem original no chat. O arquivo contém a edição geral e os elementos ligados.
+6. Em **Histórico de alterações**, confira o que foi enviado. Quando o ChatGPT devolver o resultado, clique em **Abrir revisada** para iniciar uma nova rodada. **Restaurar original** reabre a imagem e as anotações daquela revisão. A lista fica salva neste navegador. Se estiver em outro navegador, use **Abrir resultado por chave**.
 
 ### Ler uma revisão pela chave
 
-Use `GET /api/revisoes` para ler as anotações ou `GET /api/revisoes/imagem` para obter a imagem original. Envie a chave no cabeçalho `Authorization: Bearer <chave>`. Qualquer pessoa que tenha a chave e acesso ao servidor pode ler a revisão correspondente.
+Use `GET /api/revisoes` para ler as anotações ou `GET /api/revisoes/imagem` para obter a imagem original. Envie a chave no cabeçalho `Authorization: Bearer <chave>`.
+
+Depois de editar, envie os bytes da imagem em `POST /api/revisoes/resultado`, com a mesma chave e `Content-Type` de PNG, JPEG ou WebP. A imagem devolvida fica em `GET /api/revisoes/resultado` e a original continua disponível. Cada chave guarda um resultado. Reenviar o mesmo arquivo é permitido. Para guardar outra edição, gere uma nova chave. Quem tem a chave e acesso ao servidor pode ler a revisão e enviar seu resultado.
 
 As revisões ficam no diretório local `.revisoes/`, fora da pasta pública, ou no caminho indicado por `REVIEW_DIR`. Use um diretório persistente se precisar manter as chaves entre reinícios ou mudanças de ambiente.
 
