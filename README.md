@@ -17,7 +17,7 @@ A interface usa a marca, a tipografia e o teal do [design system do GC Hub](http
 3. Escreva a observação e ligue a chave do elemento para incluí-lo na revisão. Desligue a chave para editar a observação novamente. **Revisar tudo** liga ou desliga todas as chaves. Use **Edição geral** para instruções sobre a imagem inteira, mesmo com todas as chaves desligadas.
 4. Clique em **Gerar chave** e em **Copiar pedido para o chat**. Cole o pedido no ChatGPT no mesmo ambiente em que o servidor está disponível. O pedido inclui a instrução de devolver a imagem revisada ao Pixelmate. Cada chave registra a imagem original, a edição geral e os elementos ligados naquele momento. Alterações posteriores exigem uma nova chave.
 5. Se preferir trabalhar com arquivos, use **Baixar JSON** no rodapé e anexe o JSON com a imagem original no chat. O arquivo contém a edição geral e os elementos ligados.
-6. Em **Histórico de alterações**, confira o que foi enviado. Quando o ChatGPT devolver o resultado, clique em **Abrir revisada** para iniciar uma nova rodada. **Restaurar original** reabre a imagem e as anotações daquela revisão. A lista fica salva neste navegador. Se estiver em outro navegador, use **Abrir resultado por chave**.
+6. Em **Histórico de alterações**, confira os projetos e suas versões. Quando o ChatGPT devolver o resultado, clique em **Abrir revisada** para iniciar outra rodada no mesmo projeto. **Restaurar original** reabre a imagem e as anotações daquela revisão. O histórico e a indicação da versão ativa vêm da pasta de dados do app e acompanham os arquivos ao trocar de navegador.
 
 ### Ler uma revisão pela chave
 
@@ -25,7 +25,28 @@ Use `GET /api/revisoes` para ler as anotações ou `GET /api/revisoes/imagem` pa
 
 Depois de editar, envie os bytes da imagem em `POST /api/revisoes/resultado`, com a mesma chave e `Content-Type` de PNG, JPEG ou WebP. A imagem devolvida fica em `GET /api/revisoes/resultado` e a original continua disponível. Cada chave guarda um resultado. Reenviar o mesmo arquivo é permitido. Para guardar outra edição, gere uma nova chave. Quem tem a chave e acesso ao servidor pode ler a revisão e enviar seu resultado.
 
-As revisões ficam no diretório local `.revisoes/`, fora da pasta pública, ou no caminho indicado por `REVIEW_DIR`. Use um diretório persistente se precisar manter as chaves entre reinícios ou mudanças de ambiente.
+## Pasta de dados
+
+Por padrão, o app cria `ia-pixelmate-dados/` ao lado da pasta do código. Para escolher outro local, copie `.env.example` para `.env` e configure `PIXELMATE_DATA_DIR` com um caminho persistente no computador ou no ambiente de edição. O servidor escuta em `127.0.0.1` por padrão. Na nuvem, abra o app pela prévia privada do ambiente.
+
+```text
+ia-pixelmate-dados/
+  projetos/
+    cafe-da-serra-<id>/
+      projeto.json
+      ativa.json
+      versoes/
+        PM-<chave>/
+          versao.json
+          revisao.json
+          original.jpg
+          resultado/
+            imagem.png
+```
+
+Cada versão preserva exatamente a imagem usada como entrada. Uma nova rodada aberta a partir do histórico continua no mesmo projeto. Restaurar uma versão atualiza `ativa.json` sem sobrescrever imagens ou revisões anteriores. Para levar o histórico para outro computador ou ambiente, copie a pasta de dados inteira.
+
+As revisões antigas de `.revisoes/` são copiadas para o novo formato, preservando as chaves e os arquivos originais. Se já usa `REVIEW_DIR`, o app também aceita esse caminho como origem da migração e como diretório de dados quando `PIXELMATE_DATA_DIR` está vazio.
 
 ### Pedido de marcação para o ChatGPT
 

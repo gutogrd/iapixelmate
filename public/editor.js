@@ -448,6 +448,7 @@ keyButton.addEventListener('click', async () => {
     const data = new FormData();
     const snapshot = reviewData();
     data.set('review', JSON.stringify(snapshot));
+    if (originalImage.projectId) data.set('projectId', originalImage.projectId);
     if (originalImage.file) {
       data.set('image', originalImage.file);
     } else {
@@ -462,7 +463,8 @@ keyButton.addEventListener('click', async () => {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Não foi possível gerar a chave.');
-    reviewHistory.register(result.key, snapshot);
+    if (image === originalImage) image.projectId = result.projectId;
+    reviewHistory.register(result.key);
     if (version !== draftVersion) {
       report('A revisão mudou durante o envio. Gere outra chave.');
       return;
@@ -521,6 +523,11 @@ async function openVersion(key, result) {
     candidate.src = url;
     await candidate.decode();
     if (version !== draftVersion) throw new Error('O rascunho mudou. Abra a versão novamente quando terminar de editar.');
+    const active = await fetchRevision(key, '/ativa', {
+      method: 'POST', headers: { 'X-Pixelmate-Version': result ? 'resultado' : 'original' },
+    });
+    if (!active.ok) throw new Error('Não foi possível salvar a versão ativa.');
+    if (version !== draftVersion) throw new Error('O rascunho mudou. Abra a versão novamente quando terminar de editar.');
   } catch (error) {
     URL.revokeObjectURL(url);
     throw error;
@@ -529,6 +536,7 @@ async function openVersion(key, result) {
   projectRequest++;
   loadProject(result ? parseProject({ version: 1, image: name, elements: [] }) : review);
   showImage(file.name, url, false, file);
+  image.projectId = metadata.headers.get('X-Pixelmate-Project');
   stage.scrollIntoView({ block: 'nearest' });
   if (result) report('Imagem revisada aberta. Você já pode iniciar uma nova avaliação.');
   return review;

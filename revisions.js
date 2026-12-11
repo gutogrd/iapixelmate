@@ -1,27 +1,19 @@
-import { randomBytes } from 'node:crypto';
-import { access, link, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseProject, reviewSelection } from './public/project.js';
 
-const directory = process.env.REVIEW_DIR
-  ? resolve(process.env.REVIEW_DIR)
-  : fileURLToPath(new URL('./.revisoes', import.meta.url));
+import { readFile } from 'node:fs/promises';
+import {
+  activateVersion, findVersion, imageType, keyPattern, listProjects, migrateLegacy,
+  readOriginal, readReview, resultFile, saveResult, saveRevision,
+} from './storage.js';
+
 const maxImage = 30 * 1024 * 1024;
 const maxProject = 1024 * 1024;
 const maxBody = maxImage + maxProject + 16 * 1024;
-const keyPattern = /^PM-[A-Za-z0-9_-]{22}$/;
 const resultPath = '/api/revisoes/resultado';
 
 function send(response, status, data) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   response.end(JSON.stringify(data));
-}
-
-function imageType(buffer) {
-  if (buffer.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
-  if (buffer.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) return 'image/jpeg';
-  if (buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
 }
 
 async function requestBytes(request, limit) {
@@ -34,21 +26,6 @@ async function requestBytes(request, limit) {
     chunks.push(chunk);
   }
   return Buffer.concat(chunks, length);
-}
-
-async function save(project, image) {
-  const key = 'PM-' + randomBytes(16).toString('base64url');
-  await mkdir(directory, { mode: 0o700, recursive: true });
-  const draft = await mkdtemp(join(directory, '.tmp-'));
-  try {
-    await writeFile(join(draft, 'review.json'), JSON.stringify(project, null, 2) + '\n', { mode: 0o600 });
-    await writeFile(join(draft, 'image'), image, { mode: 0o600 });
-    await rename(draft, join(directory, key));
-  } catch (error) {
-    await rm(draft, { recursive: true, force: true });
-    throw error;
-  }
-  return key;
 }
 
 async function createRevision(request, response) {
@@ -66,10 +43,15 @@ async function createRevision(request, response) {
 
   let review;
   let image;
+  let projectId;
   try {
     const form = await new Response(payload, { headers: { 'Content-Type': type } }).formData();
     const data = form.get('review');
     image = form.get('image');
+    projectId = form.get('projectId');
+    if (projectId !== null && typeof projectId !== 'string') {
+      return send(response, 400, { error: 'Projeto inválido.' });
+    }
     if (typeof data !== 'string' || Buffer.byteLength(data) > maxProject || !(image instanceof File)) {
       return send(response, 400, { error: 'Inclua a revisão e a imagem original.' });
     }
@@ -86,61 +68,73 @@ async function createRevision(request, response) {
   if (!detectedType || detectedType !== image.type) {
     return send(response, 415, { error: 'Escolha uma imagem PNG, JPEG ou WebP válida.' });
   }
-  return send(response, 201, { key: await save(review, bytes) });
+  return send(response, 201, await saveRevision(review, bytes, projectId));
 }
 
-async function uploadResult(request, response, folder) {
-  await access(join(folder, 'review.json'));
+async function uploadResult(request, response, version) {
   const bytes = await requestBytes(request, maxImage);
   if (!bytes) return send(response, 413, { error: 'A imagem revisada deve ter até 30 MB.' });
   const type = imageType(bytes);
   if (!type || type !== request.headers['content-type']) {
     return send(response, 415, { error: 'Envie a imagem revisada como PNG, JPEG ou WebP.' });
   }
-  const temporary = join(folder, '.result-' + randomBytes(8).toString('hex'));
-  const result = join(folder, 'result');
-  try {
-    await writeFile(temporary, bytes, { mode: 0o600, flag: 'wx' });
-    try {
-      await link(temporary, result);
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      if (!(await readFile(result)).equals(bytes)) {
-        return send(response, 409, { error: 'Esta revisão já tem um resultado. Gere uma nova chave para outra versão.' });
-      }
-    }
-  } finally {
-    await rm(temporary, { force: true });
+  if (!(await saveResult(version, bytes))) {
+    return send(response, 409, { error: 'Esta revisão já tem um resultado. Gere uma nova chave para outra versão.' });
   }
   return send(response, 200, { ready: true });
 }
+
+let migration;
 
 export async function handleRevision(request, response) {
   response.setHeader('Cache-Control', 'no-store');
 
   try {
+    if (request.url === '/api/projetos') {
+      if (request.method !== 'GET') return send(response, 404, { error: 'Rota não encontrada.' });
+      if (request.headers['x-pixelmate'] !== '1' || request.headers['sec-fetch-site'] === 'cross-site') {
+        return send(response, 403, { error: 'Abra o IA Pixelmate para consultar o histórico local.' });
+      }
+    }
+    migration ??= migrateLegacy().catch((error) => {
+      migration = undefined;
+      throw error;
+    });
+    await migration;
+    if (request.url === '/api/projetos') return send(response, 200, { projects: await listProjects() });
     if (request.method === 'POST' && request.url === '/api/revisoes') {
       return await createRevision(request, response);
     }
     const result = request.url === resultPath;
     const original = request.url === '/api/revisoes/imagem';
     const review = request.url === '/api/revisoes';
-    if (!(request.method === 'GET' && (result || original || review)) && !(['HEAD', 'POST'].includes(request.method) && result)) {
-      return send(response, 404, { error: 'Rota não encontrada.' });
-    }
+    const activate = request.url === '/api/revisoes/ativa';
+    const valid = (request.method === 'GET' && (result || original || review))
+      || (request.method === 'POST' && (result || activate))
+      || (request.method === 'HEAD' && result);
+    if (!valid) return send(response, 404, { error: 'Rota não encontrada.' });
+
     const key = request.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
     if (!keyPattern.test(key || '')) {
       return send(response, 401, { error: 'Informe uma chave de revisão válida.' });
     }
-    const folder = join(directory, key);
-    if (request.method === 'POST') return await uploadResult(request, response, folder);
+    const version = await findVersion(key);
+    if (activate) {
+      const source = request.headers['x-pixelmate-version'];
+      if (source !== 'original' && source !== 'resultado') return send(response, 400, { error: 'Versão inválida.' });
+      if (source === 'resultado') await resultFile(version);
+      await activateVersion(version, source);
+      return send(response, 200, { projectId: version.id });
+    }
+    if (request.method === 'POST') return await uploadResult(request, response, version);
     if (request.method === 'HEAD') {
-      await access(join(folder, 'result'));
+      await resultFile(version);
       response.writeHead(200);
       return response.end();
     }
-    const body = await readFile(join(folder, result ? 'result' : original ? 'image' : 'review.json'));
+    const body = result ? await readFile(await resultFile(version)) : original ? await readOriginal(version) : await readReview(version);
     if (review) response.setHeader('Link', '<' + resultPath + '>; rel="related"; title="Imagem revisada"');
+    response.setHeader('X-Pixelmate-Project', version.id);
     response.writeHead(200, { 'Content-Type': review ? 'application/json; charset=utf-8' : imageType(body) });
     response.end(body);
   } catch (error) {
@@ -148,7 +142,7 @@ export async function handleRevision(request, response) {
     if (error.code === 'ENOENT') {
       const message = request.method === 'GET' && request.url === resultPath
         ? 'Ainda não há uma imagem revisada para esta chave.'
-        : 'Revisão não encontrada.';
+        : 'Revisão ou projeto não encontrado.';
       return send(response, 404, { error: message });
     }
     console.error('Erro ao acessar revisão:', error.code || error.name);
