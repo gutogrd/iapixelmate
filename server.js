@@ -10,6 +10,7 @@ const assets = new Map([
   ['/editor.js', ['editor.js', 'text/javascript; charset=utf-8']],
   ['/project.js', ['project.js', 'text/javascript; charset=utf-8']],
   ['/gc-logo.png', ['gc-logo.png', 'image/png']],
+  ['/pixelmate-symbol.png', ['pixelmate-symbol.png', 'image/png']],
   ['/fonts/inter.woff2', ['fonts/inter.woff2', 'font/woff2']],
   ['/demo/cafe-da-serra.jpg', ['demo/cafe-da-serra.jpg', 'image/jpeg']],
   ['/demo/marcacoes.json', ['demo/marcacoes.json', 'application/json; charset=utf-8']],

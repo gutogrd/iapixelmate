@@ -51,8 +51,11 @@ button:disabled { cursor: default; opacity: .5; }
   background: var(--surface-200);
   border-bottom: 1px solid var(--border);
 }
-.brand { display: flex; align-items: center; gap: var(--space-2); font-size: 16px; font-weight: 700; }
+.brand { display: flex; align-items: center; gap: var(--space-2); font-size: 19px; line-height: 24px; font-weight: 700; }
 .brand img { display: block; flex: none; object-fit: contain; }
+.brand-name { white-space: nowrap; letter-spacing: -.025em; }
+.brand-name > span { color: var(--primary); }
+.brand-gc { padding-inline-start: var(--space-2); border-inline-start: 1px solid var(--stroke-muted); }
 main { width: min(1180px, 100% - 2 * var(--space-6)); margin: var(--space-8) auto; }
 .intro { margin-bottom: var(--space-6); }
 h1 { margin: 0; font-size: 32px; line-height: 40px; font-weight: 700; }

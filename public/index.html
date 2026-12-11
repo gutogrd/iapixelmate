@@ -5,13 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0e1826">
   <title>IA Pixelmate</title>
-  <link rel="icon" href="/gc-logo.png" type="image/png">
+  <link rel="icon" href="/pixelmate-symbol.png" type="image/png">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/editor.js"></script>
 </head>
 <body>
   <header class="masthead">
-    <div class="brand"><img src="/gc-logo.png" alt="GC" width="32" height="32"> IA Pixelmate</div>
+    <div class="brand">
+      <img class="brand-symbol" src="/pixelmate-symbol.png" alt="" width="32" height="32">
+      <span class="brand-name"><span>IA</span> Pixelmate</span>
+      <span class="brand-gc"><img src="/gc-logo.png" alt="GC" width="24" height="24"></span>
+    </div>
     <div class="review-actions">
       <button id="export" class="button secondary" type="button" disabled>Baixar JSON ↓</button>
       <button id="lock" class="button primary" type="button" disabled>Bloquear revisão</button>
