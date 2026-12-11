@@ -99,7 +99,7 @@ export function setupDrawing({ canvas, preview, tools, textInput, onCreate, onEr
     ctx.lineJoin = 'round';
     ctx.strokeStyle = '#79e5d6';
     ctx.fillStyle = '#f4f7f8';
-    ctx.shadowColor = '#14263d';
+    ctx.shadowColor = '#090909';
     ctx.shadowBlur = 3;
     for (const element of elements) {
       if (element.annotation) paint(element, width, height);
@@ -110,7 +110,8 @@ export function setupDrawing({ canvas, preview, tools, textInput, onCreate, onEr
   function selectTool(next) {
     gesture = undefined;
     tool = next;
-    canvas.dataset.drawing = String(next !== 'select');
+    preview.parentElement.dataset.tool = next;
+    canvas.dataset.drawing = String(Object.hasOwn(drawingLabels, next));
     textField.hidden = next !== 'text';
     buttons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.tool === next)));
     refresh();
@@ -124,7 +125,7 @@ export function setupDrawing({ canvas, preview, tools, textInput, onCreate, onEr
   });
 
   canvas.addEventListener('pointerdown', (event) => {
-    if (tool === 'select' || event.button !== 0 || gesture) return;
+    if (!Object.hasOwn(drawingLabels, tool) || event.button !== 0 || gesture) return;
     const text = textInput.value.trim();
     if (tool === 'text' && !text) {
       onError('Escreva o texto antes de posicioná-lo na imagem.');
@@ -168,6 +169,7 @@ export function setupDrawing({ canvas, preview, tools, textInput, onCreate, onEr
   new ResizeObserver(refresh).observe(preview);
 
   return {
+    selectTool,
     render(next) {
       elements = next;
       refresh();

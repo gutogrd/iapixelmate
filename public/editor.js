@@ -17,8 +17,11 @@ const keyButton = byId('lock');
 const keyField = byId('review-key');
 const undo = byId('undo');
 const remove = byId('remove-annotation');
+const moveButton = byId('move-element');
 const drawingTools = byId('drawing-tools');
+const picture = byId('picture');
 const imageTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const arrows = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 
 let image;
 let project = parseProject({ version: 1, elements: [] });
@@ -27,7 +30,7 @@ let imageRequest = 0;
 let projectRequest = 0;
 let saving = false;
 let draftVersion = 0;
-let created = [];
+let history = [];
 
 function report(message, error = false) {
   const status = byId('status');
@@ -59,8 +62,7 @@ function updateReview() {
   byId('review-summary').textContent = locked || hasGeneral
     ? [locked && locked + (locked === 1 ? ' elemento ligado' : ' elementos ligados'), hasGeneral && 'Edição geral'].filter(Boolean).join(' · ')
     : 'Ligue as chaves dos elementos ou escreva uma instrução geral.';
-  const last = project.elements.find((element) => element.id === created.at(-1));
-  undo.disabled = !last || last.locked;
+  undo.disabled = !history.length;
   for (const [index, row] of Array.from(elements.children).entries()) {
     const item = project.elements[index];
     row.querySelector('.switch').checked = item.locked;
@@ -79,8 +81,7 @@ function updateSelectionControls() {
   const element = selected();
   instruction.readOnly = Boolean(element?.locked);
   byId('locked-note').hidden = !element?.locked;
-  remove.hidden = !element?.annotation;
-  remove.disabled = Boolean(element?.locked);
+  moveButton.disabled = !image;
 }
 
 function select(id) {
@@ -107,8 +108,16 @@ function makeSelectButton(element, index, isMarker) {
   button.type = 'button';
   button.dataset.id = element.id;
   button.title = element.label;
-  button.addEventListener('click', () => {
+  button.addEventListener('keydown', (event) => {
+    if (event.key !== 'Delete') return;
+    event.preventDefault();
+    removeElement(element.id);
+    undo.focus({ preventScroll: true });
+  });
+  button.addEventListener('click', (event) => {
+    if (event.defaultPrevented) return;
     select(element.id);
+    if (isMarker && picture.dataset.tool === 'move') return;
     if (!instruction.readOnly) instruction.focus({ preventScroll: !isMarker });
   });
   const badge = document.createElement('span');
@@ -117,6 +126,86 @@ function makeSelectButton(element, index, isMarker) {
   badge.setAttribute('aria-hidden', 'true');
   button.append(badge);
   return button;
+}
+
+function positionMarker(marker, element) {
+  Object.assign(marker.style, {
+    left: element.x + '%', top: element.y + '%', width: element.width + '%', height: element.height + '%',
+  });
+}
+
+function translated(marker, element, from, dx, dy) {
+  const points = from.annotation?.points || [];
+  const xs = [from.x, from.x + from.width, ...points.map(([x]) => x)];
+  const ys = [from.y, from.y + from.height, ...points.map(([, y]) => y)];
+  dx = Math.max(-Math.min(...xs), Math.min(100 - Math.max(...xs), dx));
+  dy = Math.max(-Math.min(...ys), Math.min(100 - Math.max(...ys), dy));
+  element.x = from.x + dx;
+  element.y = from.y + dy;
+  if (points.length) {
+    element.annotation = { ...from.annotation, points: points.map(([x, y]) => [x + dx, y + dy]) };
+  }
+  positionMarker(marker, element);
+  drawing.render(project.elements);
+}
+
+function rememberMove(element, from) {
+  if (element.x === from.x && element.y === from.y) return;
+  history.push({ type: 'move', id: element.id, from });
+  changed();
+  report('Elemento reposicionado.');
+}
+
+function bindMovement(marker, element) {
+  let drag;
+  let suppressClick = false;
+  marker.addEventListener('click', (event) => {
+    if (suppressClick && event.detail) event.preventDefault();
+  }, true);
+  marker.addEventListener('pointerdown', (event) => {
+    suppressClick = false;
+    const tool = picture.dataset.tool;
+    if (event.button !== 0 || drag || (tool !== 'move' && (tool !== 'select' || event.pointerType !== 'mouse'))) return;
+    drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, from: { ...element } };
+    marker.setPointerCapture(event.pointerId);
+  });
+  marker.addEventListener('pointermove', (event) => {
+    if (drag?.pointer !== event.pointerId) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!suppressClick && Math.hypot(dx, dy) < 4) return;
+    if (!suppressClick) {
+      select(element.id);
+      suppressClick = true;
+    }
+    marker.classList.add('dragging');
+    const area = preview.getBoundingClientRect();
+    translated(marker, element, drag.from, 100 * dx / area.width, 100 * dy / area.height);
+  });
+  marker.addEventListener('pointerup', (event) => {
+    if (drag?.pointer !== event.pointerId) return;
+    const { from } = drag;
+    drag = undefined;
+    marker.classList.remove('dragging');
+    rememberMove(element, from);
+  });
+  marker.addEventListener('lostpointercapture', () => {
+    if (!drag) return;
+    if (suppressClick) translated(marker, element, drag.from, 0, 0);
+    drag = undefined;
+    marker.classList.remove('dragging');
+  });
+  marker.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') drawing.reset();
+    if (!Object.hasOwn(arrows, event.key)) return;
+    event.preventDefault();
+    select(element.id);
+    const [x, y] = arrows[event.key];
+    const step = event.shiftKey ? 5 : 1;
+    const from = { ...element };
+    translated(marker, element, from, x * step, y * step);
+    rememberMove(element, from);
+  });
 }
 
 function render() {
@@ -128,9 +217,8 @@ function render() {
     marker.className = 'marker';
     marker.dataset.annotation = Boolean(element.annotation);
     marker.setAttribute('aria-label', element.label);
-    Object.assign(marker.style, {
-      left: element.x + '%', top: element.y + '%', width: element.width + '%', height: element.height + '%',
-    });
+    positionMarker(marker, element);
+    bindMovement(marker, element);
     markers.append(marker);
 
     const row = document.createElement('div');
@@ -176,7 +264,7 @@ const drawing = setupDrawing({
       ? shape.annotation.text
       : shape.label + ' ' + (project.elements.length + 1);
     project.elements.push({ ...shape, id, label, description: '', instruction: '', locked: false });
-    created.push(id);
+    history.push({ type: 'add', id });
     selectedId = id;
     render();
     changed();
@@ -184,19 +272,52 @@ const drawing = setupDrawing({
   },
 });
 
-function removeAnnotation(id) {
-  const element = project.elements.find((item) => item.id === id);
-  if (!element?.annotation || element.locked) return;
-  project.elements = project.elements.filter((item) => item.id !== id);
-  created = created.filter((item) => item !== id);
-  if (selectedId === id) selectedId = undefined;
+function removeElement(id) {
+  const index = project.elements.findIndex((item) => item.id === id);
+  if (index === -1) return;
+  const [element] = project.elements.splice(index, 1);
+  history.push({ type: 'remove', index, element });
+  if (selectedId === id) selectedId = project.elements[Math.min(index, project.elements.length - 1)]?.id;
   render();
   changed();
-  report('Anotação removida.');
+  report('Elemento excluído. Use Desfazer para recuperá-lo.');
 }
 
-undo.addEventListener('click', () => removeAnnotation(created.at(-1)));
-remove.addEventListener('click', () => removeAnnotation(selectedId));
+undo.addEventListener('click', () => {
+  const action = history.pop();
+  if (!action) return;
+  if (action.type === 'remove') {
+    project.elements.splice(action.index, 0, action.element);
+    selectedId = action.element.id;
+  } else if (action.type === 'add') {
+    project.elements = project.elements.filter((element) => element.id !== action.id);
+    if (selectedId === action.id) selectedId = undefined;
+  } else {
+    const element = project.elements.find((item) => item.id === action.id);
+    if (element) {
+      const { x, y, annotation } = action.from;
+      Object.assign(element, { x, y, annotation });
+      selectedId = element.id;
+    }
+  }
+  render();
+  changed();
+  report('Última alteração na imagem desfeita.');
+});
+
+remove.addEventListener('click', () => {
+  removeElement(selectedId);
+  (selectedId ? remove : byId('elements-heading')).focus();
+});
+
+moveButton.addEventListener('click', () => {
+  if (!image || !selectedId) return;
+  drawing.selectTool('move');
+  const marker = [...markers.children].find((button) => button.dataset.id === selectedId);
+  marker?.focus({ preventScroll: true });
+  marker?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  report('Arraste o elemento ou use as setas do teclado.');
+});
 
 function showImage(name, url, isDemo = false, file) {
   if (image) URL.revokeObjectURL(image.url);
@@ -226,7 +347,7 @@ actualSize.addEventListener('click', () => {
 function loadProject(next) {
   project = next;
   selectedId = undefined;
-  created = [];
+  history = [];
   general.value = next.generalInstruction;
   render();
   changed();

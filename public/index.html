@@ -3,24 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0e1826">
+  <meta name="theme-color" content="#090909">
   <title>IA Pixelmate</title>
   <link rel="icon" href="/pixelmate-symbol.png" type="image/png">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/editor.js"></script>
 </head>
 <body>
-  <header class="masthead">
-    <div class="brand">
-      <img class="brand-symbol" src="/pixelmate-symbol.png" alt="" width="32" height="32">
-      <span class="brand-name"><span>IA</span> Pixelmate</span>
-      <span class="brand-gc"><img src="/gc-logo.png" alt="GC" width="24" height="24"></span>
-    </div>
-  </header>
   <main>
     <div class="intro">
-      <h1>Revisão de imagem</h1>
-      <p>Marque a imagem e ligue a chave dos elementos que o ChatGPT deve revisar.</p>
+      <div>
+        <h1>Revisão de imagem</h1>
+        <p>Marque a imagem e escolha o que o ChatGPT deve revisar.</p>
+      </div>
+      <div class="brand">
+        <img class="brand-symbol" src="/pixelmate-symbol.png" alt="" width="26" height="26">
+        <span class="brand-name"><span>IA</span> Pixelmate</span>
+        <span class="brand-gc"><img src="/gc-logo.png" alt="GC" width="20" height="20"></span>
+      </div>
     </div>
     <div class="workspace">
       <section class="canvas" aria-label="Imagem e marcações">
@@ -28,31 +28,36 @@
           <label class="button secondary file-button">Abrir imagem
             <input id="image" class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp">
           </label>
-          <label class="button secondary file-button">Abrir marcações ou revisão
+          <label class="button secondary file-button">Abrir marcações
             <input id="project" class="visually-hidden" type="file" accept="application/json,.json">
           </label>
           <button id="actual-size" class="button secondary" type="button" aria-controls="stage" aria-pressed="false" disabled>Tamanho real</button>
         </div>
-        <div id="drawing-tools" class="drawing-tools" role="group" aria-label="Ferramentas da imagem" hidden>
-          <button class="tool" type="button" data-tool="select" aria-pressed="true"><span aria-hidden="true">↖</span> Selecionar</button>
-          <button class="tool" type="button" data-tool="mark" aria-pressed="false"><span aria-hidden="true">⊹</span> Marcar</button>
-          <button class="tool" type="button" data-tool="pencil" aria-pressed="false"><span aria-hidden="true">✎</span> Lápis</button>
-          <button class="tool" type="button" data-tool="text" aria-pressed="false"><span aria-hidden="true">T</span> Texto</button>
-          <button class="tool" type="button" data-tool="circle" aria-pressed="false"><span aria-hidden="true">◯</span> Círculo</button>
-          <button class="tool" type="button" data-tool="rectangle" aria-pressed="false"><span aria-hidden="true">□</span> Quadrado</button>
-          <button class="tool" type="button" data-tool="arrow" aria-pressed="false"><span aria-hidden="true">↗</span> Seta</button>
-          <button id="undo" class="tool" type="button" disabled><span aria-hidden="true">↶</span> Desfazer</button>
-          <label class="drawing-text" hidden>Texto na imagem
-            <input id="drawing-text" type="text" maxlength="120" placeholder="Escreva e posicione na imagem">
-          </label>
-        </div>
-        <div id="stage" class="stage" role="region" aria-label="Área de visualização da imagem" tabindex="0">
-          <div class="stage-content">
-            <div id="empty">Abra uma imagem PNG, JPEG ou WebP.</div>
-            <div id="picture" hidden>
-              <img id="preview" alt="Imagem original em revisão" draggable="false">
-              <canvas id="drawing-layer" aria-hidden="true"></canvas>
-              <div id="markers" aria-label="Regiões da imagem"></div>
+        <div class="visual-editor">
+          <div id="drawing-tools" class="drawing-tools" role="group" aria-label="Ferramentas da imagem" hidden>
+            <button class="tool" type="button" data-tool="select" aria-pressed="true"><span aria-hidden="true">↖</span>Selecionar</button>
+            <button class="tool" type="button" data-tool="move" aria-pressed="false"><span aria-hidden="true">✥</span>Mover</button>
+            <button class="tool" type="button" data-tool="mark" aria-pressed="false"><span aria-hidden="true">⊹</span>Marcar</button>
+            <button class="tool" type="button" data-tool="pencil" aria-pressed="false"><span aria-hidden="true">✎</span>Lápis</button>
+            <button class="tool" type="button" data-tool="text" aria-pressed="false"><span aria-hidden="true">T</span>Texto</button>
+            <button class="tool" type="button" data-tool="circle" aria-pressed="false"><span aria-hidden="true">◯</span>Círculo</button>
+            <button class="tool" type="button" data-tool="rectangle" aria-pressed="false"><span aria-hidden="true">□</span>Quadrado</button>
+            <button class="tool" type="button" data-tool="arrow" aria-pressed="false"><span aria-hidden="true">↗</span>Seta</button>
+            <button id="undo" class="tool" type="button" disabled><span aria-hidden="true">↶</span>Desfazer</button>
+          </div>
+          <div class="visual-surface">
+            <label class="drawing-text" hidden>Texto na imagem
+              <input id="drawing-text" type="text" maxlength="120" placeholder="Escreva e posicione na imagem">
+            </label>
+            <div id="stage" class="stage" role="region" aria-label="Área de visualização da imagem" tabindex="0">
+              <div class="stage-content">
+                <div id="empty">Abra uma imagem PNG, JPEG ou WebP.</div>
+                <div id="picture" hidden>
+                  <img id="preview" alt="Imagem original em revisão" draggable="false">
+                  <canvas id="drawing-layer" aria-hidden="true"></canvas>
+                  <div id="markers" aria-label="Regiões da imagem"></div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -63,14 +68,9 @@
         </div>
       </section>
       <aside class="review-sidebar" aria-label="Instruções de revisão">
-        <section class="controls" aria-labelledby="general-heading">
-          <h2 id="general-heading">Edição geral</h2>
-          <label class="visually-hidden" for="general-instruction">Instrução para a imagem inteira</label>
-          <textarea id="general-instruction" maxlength="3000" rows="4" placeholder="Descreva o que mudar na imagem inteira."></textarea>
-        </section>
         <section class="controls" aria-labelledby="elements-heading">
           <div class="element-heading">
-            <h2 id="elements-heading">Elementos</h2>
+            <h2 id="elements-heading" tabindex="-1">Elementos</h2>
             <label class="master-switch">
               <input id="review-all" class="switch" type="checkbox" disabled> Revisar tudo
             </label>
@@ -80,33 +80,41 @@
           <div id="details" hidden>
             <h3 id="element-name"></h3>
             <p id="element-description" hidden></p>
+            <div class="selection-actions">
+              <button id="move-element" class="button secondary" type="button">Mover na imagem</button>
+              <button id="remove-annotation" class="button danger" type="button">Excluir elemento</button>
+            </div>
             <label for="instruction">O que deve mudar?</label>
             <textarea id="instruction" maxlength="2000" rows="4" placeholder="Ex.: substitua o título por “Ofertas de dezembro”."></textarea>
             <p id="locked-note" hidden>Desligue a chave deste elemento para editar a observação.</p>
-            <button id="remove-annotation" class="button secondary" type="button" hidden>Excluir anotação</button>
           </div>
         </section>
+        <section class="controls" aria-labelledby="general-heading">
+          <h2 id="general-heading">Edição geral</h2>
+          <label class="visually-hidden" for="general-instruction">Instrução para a imagem inteira</label>
+          <textarea id="general-instruction" maxlength="3000" rows="4" placeholder="Descreva o que mudar na imagem inteira."></textarea>
+        </section>
       </aside>
-    </div>
-    <footer class="review-footer" aria-label="Enviar revisão">
-      <div class="review-summary">
-        <strong>Enviar para o ChatGPT</strong>
-        <p id="review-summary">Ligue as chaves dos elementos ou escreva uma instrução geral.</p>
-      </div>
-      <div class="review-actions">
-        <button id="export" class="button export-button" type="button" disabled><span aria-hidden="true">{ }</span> Baixar JSON <span aria-hidden="true">↓</span></button>
-        <button id="lock" class="button primary" type="button" disabled>Gerar chave</button>
-      </div>
-      <section id="locked-review" class="locked-review" aria-labelledby="lock-title" hidden>
-        <h2 id="lock-title">Chave desta revisão</h2>
-        <p>Cole no chat para enviar a edição geral, os elementos ligados e a imagem original.</p>
-        <div class="review-actions">
-          <input id="review-key" type="text" aria-label="Chave de revisão" readonly>
-          <button id="copy-key" class="button secondary" type="button">Copiar chave</button>
+      <footer class="review-footer" aria-label="Enviar revisão">
+        <div class="review-summary">
+          <strong>Enviar para o ChatGPT</strong>
+          <p id="review-summary">Ligue as chaves dos elementos ou escreva uma instrução geral.</p>
         </div>
-      </section>
-      <p id="status" role="status" aria-live="polite"></p>
-    </footer>
+        <div class="review-actions">
+          <button id="export" class="button export-button" type="button" disabled><span aria-hidden="true">{ }</span> Baixar JSON <span aria-hidden="true">↓</span></button>
+          <button id="lock" class="button primary" type="button" disabled>Gerar chave</button>
+        </div>
+        <section id="locked-review" class="locked-review" aria-labelledby="lock-title" hidden>
+          <h2 id="lock-title">Chave desta revisão</h2>
+          <p>Cole no chat para enviar a edição geral, os elementos ligados e a imagem original.</p>
+          <div class="review-actions">
+            <input id="review-key" type="text" aria-label="Chave de revisão" readonly>
+            <button id="copy-key" class="button secondary" type="button">Copiar chave</button>
+          </div>
+        </section>
+        <p id="status" role="status" aria-live="polite"></p>
+      </footer>
+    </div>
   </main>
 </body>
 </html>

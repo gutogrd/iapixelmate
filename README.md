@@ -8,12 +8,12 @@ Com Node.js 22 ou superior, rode `npm start` na pasta do projeto e abra http://1
 
 O editor abre em modo escuro com a imagem de teste Café da Serra. Clique em uma região numerada, escreva uma instrução e baixe a revisão para experimentar o fluxo.
 
-A interface usa a marca, a tipografia, o espaçamento e os raios do [design system do GC Hub](https://github.com/gutogrd/design-sys/tree/main/gc-hub), com superfícies navy e cores de texto adaptadas ao tema escuro.
+A interface usa a marca, a tipografia e o teal do [design system do GC Hub](https://github.com/gutogrd/design-sys/tree/main/gc-hub), sobre superfícies pretas.
 
 ## Revisar uma imagem
 
 1. Gere a imagem no ChatGPT e salve o arquivo. Na mesma conversa, peça o JSON de marcações usando o exemplo abaixo. Se necessário, anexe o arquivo que você salvou.
-2. No app, abra a imagem e, se tiver, o JSON de marcações. Selecione uma região ou crie uma anotação com **Marcar**, **Lápis**, **Texto**, **Círculo**, **Quadrado** ou **Seta**. Em **Texto**, escreva na barra de ferramentas antes de posicionar o texto na imagem.
+2. No app, abra a imagem e, se tiver, o JSON de marcações. Selecione uma região ou crie uma anotação com **Marcar**, **Lápis**, **Texto**, **Círculo**, **Quadrado** ou **Seta**. Em **Texto**, escreva antes de posicionar o texto na imagem. Para reposicionar, selecione **Mover** e arraste a marcação ou use as setas do teclado. **Excluir elemento** remove a seleção. **Desfazer** recupera a última criação, movimentação ou exclusão.
 3. Escreva a observação e ligue a chave do elemento para incluí-lo na revisão. Desligue a chave para editar a observação novamente. **Revisar tudo** liga ou desliga todas as chaves. Use **Edição geral** para instruções sobre a imagem inteira, mesmo com todas as chaves desligadas.
 4. No rodapé, clique em **Gerar chave** e cole a chave no chat no mesmo ambiente em que o servidor está disponível. Cada chave registra a imagem original, a edição geral e os elementos ligados naquele momento. Alterações posteriores exigem uma nova chave.
 5. Se preferir trabalhar com arquivos, use **Baixar JSON** no rodapé e anexe o JSON com a imagem original no chat. O arquivo contém a edição geral e os elementos ligados.
