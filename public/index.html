@@ -27,12 +27,15 @@
           <label class="button secondary file-button">Abrir marcações ou revisão
             <input id="project" class="visually-hidden" type="file" accept="application/json,.json">
           </label>
+          <button id="actual-size" class="button secondary" type="button" aria-controls="stage" aria-pressed="false" disabled>Tamanho real</button>
         </div>
-        <div class="stage">
-          <div id="empty">Abra uma imagem PNG, JPEG ou WebP.</div>
-          <div id="picture" hidden>
-            <img id="preview" alt="Imagem original em revisão">
-            <div id="markers" aria-label="Regiões da imagem"></div>
+        <div id="stage" class="stage" role="region" aria-label="Área de visualização da imagem" tabindex="0">
+          <div class="stage-content">
+            <div id="empty">Abra uma imagem PNG, JPEG ou WebP.</div>
+            <div id="picture" hidden>
+              <img id="preview" alt="Imagem original em revisão" draggable="false">
+              <div id="markers" aria-label="Regiões da imagem"></div>
+            </div>
           </div>
         </div>
         <div class="canvas-footer">

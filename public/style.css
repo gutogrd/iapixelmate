@@ -52,22 +52,32 @@ h1 { margin: 0; font-size: clamp(2rem, 4.2vw, 3.3rem); letter-spacing: -.055em; 
 #filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #counter { flex: none; margin-left: auto; }
 .stage {
-  display: grid;
-  place-items: center;
-  min-height: clamp(280px, 43vw, 500px);
-  padding: clamp(12px, 2vw, 24px);
+  max-height: min(62vh, 500px);
+  overflow: auto;
+  scrollbar-color: #75846e #171b16;
   border-block: 1px solid var(--line);
   background: radial-gradient(#3a4237 1px, transparent 1px) center / 16px 16px, #171b16;
 }
+.stage:focus-visible { outline-offset: -3px; }
+.stage-content {
+  display: flex;
+  min-height: clamp(280px, 43vw, 500px);
+  padding: clamp(12px, 2vw, 24px);
+}
+#actual-size { margin-left: auto; }
+#actual-size[aria-pressed="true"] { border-color: #82aa69; background: #2b3925; }
 #empty {
+  margin: auto;
   padding: 16px;
   border-radius: 10px;
   background: #1d211c;
   color: var(--muted);
   text-align: center;
 }
-#picture { position: relative; width: max-content; max-width: 100%; }
-#preview { display: block; max-width: 100%; max-height: 65vh; }
+#picture { position: relative; flex: none; margin: auto; width: max-content; max-width: 100%; }
+#preview { display: block; max-width: 100%; height: auto; }
+.stage[data-actual-size="true"] .stage-content { width: max-content; min-width: 100%; }
+.stage[data-actual-size="true"] #picture { max-width: none; }
 #markers { position: absolute; inset: 0; pointer-events: none; }
 .marker {
   position: absolute;

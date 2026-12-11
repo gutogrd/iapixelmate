@@ -2,6 +2,8 @@ const byId = (id) => document.getElementById(id);
 const imageInput = byId('image');
 const projectInput = byId('project');
 const preview = byId('preview');
+const stage = byId('stage');
+const actualSize = byId('actual-size');
 const markers = byId('markers');
 const elements = byId('elements');
 const instruction = byId('instruction');
@@ -132,8 +134,20 @@ function showImage(name, url, isDemo = false) {
   byId('demo-download').hidden = !isDemo;
   byId('picture').hidden = false;
   byId('empty').hidden = true;
+  actualSize.disabled = false;
+  setActualSize(false);
   updateCount();
 }
+
+function setActualSize(enabled) {
+  stage.dataset.actualSize = enabled;
+  actualSize.setAttribute('aria-pressed', String(enabled));
+  stage.scrollTo(0, 0);
+}
+
+actualSize.addEventListener('click', () => {
+  setActualSize(actualSize.getAttribute('aria-pressed') === 'false');
+});
 
 imageInput.addEventListener('change', async () => {
   const file = imageInput.files[0];
