@@ -71,7 +71,8 @@ export function createAuth(config, { clientFactory, now = () => Date.now() } = {
       });
       let value = { user: null, cookies: setCookies };
       try {
-        const { data: { user } = {} } = await supabase.auth.getUser();
+        const { data: { user } = {}, error: authError } = await supabase.auth.getUser();
+        if (!user && authError && (authError.name === 'AuthRetryableFetchError' || authError.status >= 500)) throw authError;
         if (user) {
           const { data: profile, error } = await supabase.from('profiles').select('role, full_name').eq('id', user.id).maybeSingle();
           if (error) console.error('Pixelmate: não foi possível ler o perfil:', error.message);
@@ -86,6 +87,9 @@ export function createAuth(config, { clientFactory, now = () => Date.now() } = {
           };
         }
       } catch (error) {
+        // Cookie ilegível/forjado = sem sessão. Só falha de rede/servidor do Core vira "indisponível" (503).
+        const network = /fetch failed|network|timeout|ECONN|ENOTFOUND|EAI_AGAIN|Retryable/i.test(error.name + ' ' + error.message) || error.status >= 500;
+        if (!network) return { user: null, cookies: [] };
         console.error('Pixelmate: falha ao validar a sessão:', error.message);
         return { user: null, cookies: setCookies, failed: true };
       }

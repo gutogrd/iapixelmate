@@ -49,7 +49,7 @@ function fileName(imageName, suffix, extension) {
 }
 
 /** API do IA Pixelmate. `ip` vem do servidor (já resolvido conforme TRUST_PROXY). */
-export function createApi({ storage, auth, config, limiter, maxUploads = 2 }) {
+export function createApi({ storage, auth, config, limiter, maxUploads = 1 }) {
   let migration;
   let bigUploads = 0;
 

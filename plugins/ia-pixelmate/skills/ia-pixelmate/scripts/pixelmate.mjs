@@ -23,23 +23,35 @@ async function readLimited(path, limit) {
   return bytes;
 }
 
+const loopback = ['127.0.0.1', 'localhost', '[::1]'];
+
+// Local (http://127.0.0.1:3000) ou o servidor da equipe (https://pixelmate.estrategiagc.com.br). Remoto exige https.
 function localOrigin() {
   const url = new URL(process.env.PIXELMATE_URL || 'http://127.0.0.1:3000');
-  if (!['http:', 'https:'].includes(url.protocol) || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+  const local = loopback.includes(url.hostname);
+  if (!['http:', 'https:'].includes(url.protocol) || (!local && url.protocol !== 'https:')
     || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
-    throw new Error('Use um endereço local do IA Pixelmate no mesmo ambiente de execução.');
+    throw new Error('Use http://127.0.0.1:PORTA (local) ou um endereço https do IA Pixelmate em PIXELMATE_URL.');
   }
   return url.origin;
+}
+
+// Token pessoal (gerado em "Token do plugin" no app). Necessário no servidor da equipe para criar projetos e listar pendências.
+function personalToken() {
+  const token = process.env.PIXELMATE_TOKEN;
+  if (token && !/^PMT-[A-Za-z0-9_-]{32}$/.test(token)) throw new Error('PIXELMATE_TOKEN inválido. Gere outro na tela do app.');
+  return token;
 }
 
 async function api(path, { key, headers, ...options } = {}) {
   const response = await fetch(localOrigin() + path, {
     ...options,
-    redirect: 'error',
-    signal: AbortSignal.timeout(20_000),
+    // Downloads de imagem redirecionam para um link assinado do Storage (a credencial não segue para outro host).
+    redirect: options.method && options.method !== 'GET' && options.method !== 'HEAD' ? 'error' : 'follow',
+    signal: AbortSignal.timeout(options.timeout ?? 60_000),
     headers: {
       'X-Pixelmate': '1',
-      ...(key ? { Authorization: 'Bearer ' + key } : {}),
+      ...(key ? { Authorization: 'Bearer ' + key } : personalToken() ? { Authorization: 'Bearer ' + personalToken() } : {}),
       ...headers,
     },
   });
@@ -70,9 +82,29 @@ async function sendImage([path, mappingPath]) {
     ? JSON.parse((await readLimited(mappingPath, maxJsonBytes)).toString('utf8'))
     : { version: 1, elements: [] };
   const image = basename(path);
+  const review = { ...mapping, image };
+  // Preferência: a imagem sobe direto ao Storage por link assinado (não passa pelo servidor do app).
+  const prepared = await fetch(localOrigin() + '/api/projetos/upload-link', {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20_000),
+    headers: { 'X-Pixelmate': '1', 'Content-Type': 'application/json', ...(personalToken() ? { Authorization: 'Bearer ' + personalToken() } : {}) },
+    body: JSON.stringify({ review, contentType: type }),
+  });
+  if (prepared.ok) {
+    const { projectId: newId, upload } = await prepared.json();
+    const put = await fetch(upload.url, { method: upload.method, headers: { 'Content-Type': type }, body: bytes, signal: AbortSignal.timeout(600_000) });
+    if (!put.ok) throw new Error('O envio ao armazenamento falhou (HTTP ' + put.status + ').');
+    await api('/api/projetos/' + newId + '/imagem/confirmar', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contentType: type }),
+    });
+    return { projectId: newId, ...projectLink(newId) };
+  }
+  if (prepared.status !== 501) {
+    const failure = await prepared.json().catch(() => ({}));
+    throw new Error(failure.error || 'O editor retornou HTTP ' + prepared.status + '.');
+  }
   const body = new FormData();
   body.set('image', new Blob([bytes], { type }), image);
-  body.set('review', JSON.stringify({ ...mapping, image }));
+  body.set('review', JSON.stringify(review));
   const { projectId } = await (await api('/api/projetos', { method: 'POST', body })).json();
   if (!projectPattern.test(projectId)) throw new Error('O servidor não devolveu um ID de projeto válido.');
   return { projectId, ...projectLink(projectId) };
@@ -122,7 +154,25 @@ async function returnImage([key, path]) {
   const metadata = await api('/api/revisoes', { key });
   const projectId = metadata.headers.get('X-Pixelmate-Project');
   await metadata.body?.cancel();
-  await api('/api/revisoes/resultado', { method: 'POST', key, headers: { 'Content-Type': type }, body: bytes });
+  const prepared = await fetch(localOrigin() + '/api/revisoes/resultado/link', {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20_000),
+    headers: { 'X-Pixelmate': '1', Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contentType: type }),
+  });
+  if (prepared.ok) {
+    // Envio direto ao Storage por link assinado; depois o servidor confere e registra o resultado.
+    const upload = await prepared.json();
+    const put = await fetch(upload.url, { method: upload.method, headers: { 'Content-Type': type }, body: bytes, signal: AbortSignal.timeout(600_000) });
+    if (!put.ok) throw new Error('O envio ao armazenamento falhou (HTTP ' + put.status + ').');
+    await api('/api/revisoes/resultado/confirmar', {
+      method: 'POST', key, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contentType: type }),
+    });
+  } else if (prepared.status === 501) {
+    await api('/api/revisoes/resultado', { method: 'POST', key, headers: { 'Content-Type': type }, body: bytes });
+  } else {
+    const failure = await prepared.json().catch(() => ({}));
+    throw new Error(failure.error || 'O editor retornou HTTP ' + prepared.status + '.');
+  }
   await api('/api/revisoes/resultado', { method: 'HEAD', key });
   return { ready: true, ...projectLink(projectId) };
 }
@@ -141,7 +191,7 @@ try {
   }
   console.log(JSON.stringify(await selected.run(args)));
 } catch (error) {
-  const message = error.message === 'fetch failed' ? 'O IA Pixelmate local não respondeu. Confira se o app está rodando.' : error.message;
+  const message = error.message === 'fetch failed' ? 'O IA Pixelmate não respondeu. Confira PIXELMATE_URL e se o app está rodando.' : error.message;
   console.error(message);
   process.exitCode = 1;
 }

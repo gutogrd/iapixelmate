@@ -1,0 +1,38 @@
+services:
+  pixelmate:
+    build: .
+    container_name: pixelmate
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+      TRUST_PROXY: "1"
+    mem_limit: 256m
+    cpus: 0.5
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # SEM "ports": acesso publico so via Traefik
+    networks:
+      - traefik-public
+      - supabase-gc_default
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-public
+      - traefik.http.routers.pixelmate.rule=Host(`pixelmate.estrategiagc.com.br`)
+      - traefik.http.routers.pixelmate.entrypoints=websecure
+      - traefik.http.routers.pixelmate.tls=true
+      - traefik.http.routers.pixelmate.tls.certresolver=le
+      - traefik.http.services.pixelmate.loadbalancer.server.port=3000
+
+networks:
+  traefik-public:
+    external: true
+  supabase-gc_default:
+    external: true

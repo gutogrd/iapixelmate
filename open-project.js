@@ -28,7 +28,9 @@ async function importProject(origin) {
   form.set('image', new Blob([bytes], { type }), image);
   form.set('review', JSON.stringify({ ...mapping, image }));
   const response = await fetch(new URL('/api/projetos', origin), {
-    method: 'POST', headers: { 'X-Pixelmate': '1' }, body: form,
+    method: 'POST',
+    headers: { 'X-Pixelmate': '1', ...(process.env.PIXELMATE_TOKEN ? { Authorization: 'Bearer ' + process.env.PIXELMATE_TOKEN } : {}) },
+    body: form,
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || 'Não foi possível enviar ao Pixelmate.');

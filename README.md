@@ -1,10 +1,23 @@
 # IA Pixelmate
 
-App local para revisar imagens geradas no ChatGPT. O ChatGPT identifica os elementos e fornece as coordenadas. O app mostra essas regiões como áreas clicáveis e guarda suas instruções no arquivo de revisão que você baixa.
+App para revisar imagens geradas no ChatGPT, que roda no seu computador (modo local) ou como ferramenta interna da equipe GC no servidor (https://pixelmate.estrategiagc.com.br). O ChatGPT identifica os elementos e fornece as coordenadas. O app mostra essas regiões como áreas clicáveis e guarda suas instruções no arquivo de revisão que você baixa.
 
-## Executar
+## Executar na VPS da GC (equipe)
 
-Com Node.js 22 ou superior, rode `npm start` na pasta do projeto e abra http://127.0.0.1:3000. Não é preciso instalar dependências nem configurar uma chave de API. A imagem e o JSON são lidos pelo navegador durante a edição. Gere uma chave ou baixe o JSON para guardar o conteúdo selecionado antes de fechar a página.
+No servidor o app roda em Docker (`/opt/iapixelmate`, container `pixelmate`, sem porta no host, atrás do Traefik):
+
+- **Login**: o login único da GC. O app lê o cookie `gc-auth` (domínio `.estrategiagc.com.br`) da Central, valida o usuário no Supabase do GC CORE e libera só a equipe (`profiles.role` em `super_admin, agency_admin, admin, colaborador`; ajustável em `PIXELMATE_STAFF_ROLES`). Sem sessão, vai para https://app.estrategiagc.com.br/login; quem não é da equipe vê a página "Sem acesso". Depois de entrar na Central, abra de novo o endereço do Pixelmate.
+- **Dados**: Supabase da VPS (tabelas `pixelmate_*` com RLS ligado e sem policies, só o servidor acessa com a service role; bucket privado `pixelmate`). SQL em `migrations/`. Cada projeto, chave e resultado guarda quem criou.
+- **Arquivos pesados não passam pelo container**: download e upload usam links assinados do Storage (https://db.estrategiagc.com.br), de curta duração. O servidor só gera o link e registra os metadados. O editor tem, em cada versão do histórico, os botões **Baixar original** e **Baixar revisada** (tamanho cheio, funciona no celular).
+- **Chaves PM-…**: valem 7 dias para quem usa só a chave (plugin/ChatGPT). A equipe logada continua abrindo o histórico antigo. Há limite de tentativas inválidas por IP (padrão 20 por 15 min).
+- **Token do plugin**: criar um projeto ou listar pendências a partir do plugin exige o token pessoal. No app, clique em **Token do plugin**, gere e guarde o valor (aparece uma vez; só o hash fica no banco, vale 30 dias e pode ser revogado). No ambiente do plugin: `PIXELMATE_URL=https://pixelmate.estrategiagc.com.br` e `PIXELMATE_TOKEN=PMT-…`.
+- **Composição em camadas** (reservado): a tabela `pixelmate_compositions` guarda, por projeto, um documento de composição versionado (camadas de texto, formas, logo, recorte, formato, cor). Ainda não há motor de edição.
+
+Variáveis (`.env.example`): `PIXELMATE_STORAGE`, `PIXELMATE_SUPABASE_URL` (interna), `PIXELMATE_SUPABASE_PUBLIC_URL` (a que vai nos links), `PIXELMATE_SUPABASE_SERVICE_KEY`, `CORE_SUPABASE_URL`, `CORE_SUPABASE_ANON_KEY`, `TRUST_PROXY=1` atrás do Traefik. Testes: `npm test` (o teste contra o Supabase real precisa de `PIXELMATE_TEST_SUPABASE_URL/KEY`). O login de teste (`PIXELMATE_AUTH=test`) só existe fora de produção e o servidor se recusa a subir com ele em produção.
+
+## Executar no seu computador (modo local)
+
+Com Node.js 22 ou superior, rode `npm start` (sem variáveis de Supabase, usa a pasta local e não pede login) na pasta do projeto e abra http://127.0.0.1:3000. Não é preciso instalar dependências nem configurar uma chave de API. A imagem e o JSON são lidos pelo navegador durante a edição. Gere uma chave ou baixe o JSON para guardar o conteúdo selecionado antes de fechar a página.
 
 O editor abre em modo escuro com a imagem de teste Café da Serra. Clique em uma região numerada, escreva uma instrução e baixe a revisão para experimentar o fluxo.
 
@@ -42,7 +55,9 @@ O comando grava o projeto no disco e devolve um endereço `/?projeto=…` que j�
 
 Use `GET /api/revisoes` para ler as anotações ou `GET /api/revisoes/imagem` para obter a imagem original. Envie a chave no cabeçalho `Authorization: Bearer <chave>`.
 
-Depois de editar, envie os bytes da imagem em `POST /api/revisoes/resultado`, com a mesma chave e `Content-Type` de PNG, JPEG ou WebP. A imagem devolvida fica em `GET /api/revisoes/resultado` e a original continua disponível. Cada chave guarda um resultado. Reenviar o mesmo arquivo é permitido. Para guardar outra edição, gere uma nova chave. Quem tem a chave e acesso ao servidor pode ler a revisão e enviar seu resultado.
+Depois de editar, envie os bytes da imagem em `POST /api/revisoes/resultado`, com a mesma chave e `Content-Type` de PNG, JPEG ou WebP. A imagem devolvida fica em `GET /api/revisoes/resultado` e a original continua disponível. Cada chave guarda um resultado. Reenviar o mesmo arquivo é permitido. Para guardar outra edição, gere uma nova chave. Quem tem a chave e acesso ao servidor pode ler a revisão e enviar seu resultado. Na internet a chave vale 7 dias.
+
+Com o Supabase, também há rotas de **link assinado** para arquivos grandes, sem passar bytes pelo servidor: `GET /api/revisoes/links` (links de download), `POST /api/revisoes/resultado/link` (corpo `{"contentType":"image/png"}`; devolve `{method:"PUT", url}` para enviar o arquivo) e `POST /api/revisoes/resultado/confirmar`; para projetos novos, `POST /api/projetos/upload-link` e `POST /api/projetos/<id>/imagem/confirmar` (exigem login ou token).
 
 ## Pasta de dados
 

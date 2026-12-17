@@ -292,6 +292,8 @@ test('login da GC (cookie gc-auth): regras de acesso com o Supabase do Core simu
     const value = cookies.find((cookie) => cookie.name === 'gc-auth')?.value;
     assert.equal(options.cookieOptions.name, 'gc-auth');
     assert.equal(options.cookieOptions.domain, '.estrategiagc.com.br');
+    if (value === 'lixo') return { auth: { getUser: async () => { throw new Error('Invalid UTF-8 sequence'); } } };
+    if (value === 'rede') return { auth: { getUser: async () => ({ data: { user: null }, error: Object.assign(new Error('fetch failed'), { name: 'AuthRetryableFetchError', status: 0 }) }) } };
     const users = { staff: ['u1', 'admin'], colab: ['u3', 'colaborador'], cliente: ['u2', 'client'], expirada: ['u4', 'admin'] };
     return {
       auth: {
@@ -311,6 +313,8 @@ test('login da GC (cookie gc-auth): regras de acesso com o Supabase do Core simu
     const get = (path, cookie, headers = {}) => fetch(app.base + path, { redirect: 'manual', headers: { ...(cookie ? { Cookie: 'gc-auth=' + cookie } : {}), ...headers } });
     assert.equal((await get('/')).status, 302, 'sem cookie → Central');
     assert.equal((await get('/', 'invalido')).status, 302, 'cookie sem usuário → Central');
+    assert.equal((await get('/', 'lixo')).status, 302, 'cookie ilegível → Central, não erro');
+    assert.equal((await get('/', 'rede')).status, 503, 'Core fora do ar → indisponível');
     assert.equal((await get('/', 'cliente')).status, 403, 'não é equipe → sem acesso');
     assert.equal((await get('/api/projetos', 'cliente', { 'X-Pixelmate': '1' })).status, 403);
     assert.equal((await get('/', 'staff')).status, 200);
@@ -330,3 +334,57 @@ test('login da GC (cookie gc-auth): regras de acesso com o Supabase do Core simu
     await app.close();
   }
 });
+
+async function pluginFlow(t, mode) {
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const run = promisify(execFile);
+  const script = new URL('../plugins/ia-pixelmate/skills/ia-pixelmate/scripts/pixelmate.mjs', import.meta.url).pathname;
+  const app = await start({}, mode);
+  const dir = await mkdtemp(join(tmpdir(), 'pixelmate-plugin-'));
+  const created = [];
+  try {
+    const { token } = await json(await fetch(app.base + '/api/tokens', { method: 'POST', headers: { ...staff, 'Content-Type': 'application/json' }, body: '{"name":"[TESTE] plugin"}' }));
+    const env = { ...process.env, PIXELMATE_URL: app.base, PIXELMATE_TOKEN: token };
+    const call = async (...args) => JSON.parse((await run('node', [script, ...args], { env })).stdout);
+    const image = join(dir, '[TESTE] plugin.png');
+    await writeFile(image, png);
+    const mapping = join(dir, 'm.json');
+    await writeFile(mapping, JSON.stringify({ version: 1, elements: [{ id: 'a', label: 'A', x: 1, y: 1, width: 10, height: 10 }] }));
+
+    const sent = await call('enviar', image, mapping);
+    created.push(sent.projectId);
+    assert.ok(sent.url.startsWith(app.base + '/?projeto='));
+    const draft = await json(await fetch(app.base + '/api/projetos/' + sent.projectId, { headers: staff }));
+    assert.equal(draft.review.elements.length, 1);
+    // sem token, criar projeto é recusado
+    await assert.rejects(run('node', [script, 'enviar', image], { env: { ...process.env, PIXELMATE_URL: app.base, PIXELMATE_TOKEN: '' } }), /Entre com o login|HTTP 401|Token/);
+
+    const lock = await json(await fetch(app.base + '/api/revisoes', { method: 'POST', headers: staff, body: multipart({ version: 1, image: '[TESTE] plugin.png', elements: [], generalInstruction: 'mais brilho' }, png, '[TESTE] plugin.png', { projectId: sent.projectId }) }));
+    const pending = await call('pendencias', sent.projectId);
+    assert.equal(pending.pending[0].key, lock.key);
+    const read = await call('ler', lock.key);
+    assert.equal(read.review.generalInstruction, 'mais brilho');
+    assert.ok((await readFile(read.original)).equals(png));
+    const edited = join(dir, 'revisada.png');
+    await writeFile(edited, png2);
+    const back = await call('devolver', lock.key, edited);
+    assert.equal(back.ready, true);
+    assert.ok(back.url.includes(sent.projectId));
+    const after = await call('pendencias', sent.projectId);
+    assert.equal(after.pending.length, 0);
+    const other = join(dir, 'outra.png');
+    await writeFile(other, Buffer.concat([png2, Buffer.from('x')]));
+    await assert.rejects(run('node', [script, 'devolver', lock.key, other], { env }), /já tem um resultado|HTTP 409/);
+    // PIXELMATE_URL remoto precisa ser https
+    await assert.rejects(run('node', [script, 'abrir'], { env: { ...process.env, PIXELMATE_URL: 'http://pixelmate.estrategiagc.com.br' } }), /https/);
+  } finally {
+    for (const id of created) await app.storage.removeProject(id).catch(() => {});
+    await app.storage.removeTokensOf('teste-staff-1');
+    await rm(dir, { recursive: true, force: true });
+    await app.close();
+  }
+}
+
+test('plugin (pixelmate.mjs) com token: enviar, pendências, ler, devolver (disco)', async (t) => { await pluginFlow(t, 'disk'); });
+test('plugin (pixelmate.mjs) com token pelo Supabase: tudo por link assinado', { skip: !(supaUrl && supaKey) }, async (t) => { await pluginFlow(t, 'supabase'); });

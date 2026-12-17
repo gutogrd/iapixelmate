@@ -15,6 +15,10 @@ codex plugin add ia-pixelmate@ia-pixelmate-local
 
 O plugin local usa o sistema de arquivos e o servidor que estão no ambiente em que o assistente executa comandos. Quando o editor estiver no seu PC, use um chat com acesso a esse PC. Quando estiver no Cloud, use um chat com acesso à mesma instância. A publicação no catálogo público e o suporte a chats sem acesso ao computador têm outro fluxo.
 
+## Usar com o servidor da equipe GC
+
+Defina no ambiente do assistente `PIXELMATE_URL=https://pixelmate.estrategiagc.com.br` e `PIXELMATE_TOKEN=PMT-…`. O token é pessoal: entre no app com o login da GC, clique em **Token do plugin**, gere e copie (aparece uma vez; vale 30 dias; dá para revogar). A chave `PM-…` de cada revisão vale 7 dias. Imagens e resultados trafegam por links assinados direto do Storage.
+
 ## Usar
 
 O servidor do editor precisa estar rodando com Node.js 22 ou superior. No checkout do app, use `npm start`. O plugin acessa `http://127.0.0.1:3000`; para outra porta no mesmo ambiente, configure `PIXELMATE_URL` no ambiente de execução do assistente. Se o checkout estiver fora do workspace atual, `PIXELMATE_APP_DIR` indica à skill onde iniciar o app.
