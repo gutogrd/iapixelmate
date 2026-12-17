@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { esc, page } from './pages.js';
+import { loginUrlWithNext } from './login-next.js';
 
 // OAuth 2.1 mínimo para conectores de IA (claude.ai, ChatGPT): registro dinâmico de cliente público,
 // código com PKCE S256 (uso único) e refresh com rotação — mesmo desenho do MCP do GC Hub.
@@ -138,8 +139,8 @@ export function createOAuth({ storage, auth, config, limiter }) {
     if (!user) {
       return page(response, 200, 'Entre com o login da GC',
         `<p>Para conectar <strong>${esc(parsed.value.client.name)}</strong> ao IA Pixelmate, entre primeiro com o login da GC.</p>`
-        + `<p><a class="button primary" href="${esc(config.loginUrl)}">Entrar na Central</a></p>`
-        + `<p>Depois de entrar, volte para esta página: <a href="${esc(request.url)}">continuar a conexão</a>.</p>`);
+        + `<p><a class="button primary" href="${esc(loginUrlWithNext(config, request))}">Entrar na Central</a></p>`
+        + `<p>Depois de entrar você volta para esta página; se não voltar, <a href="${esc(request.url)}">continuar a conexão</a>.</p>`);
     }
     if (!user.staff) return page(response, 403, 'Acesso só para a equipe GC', '<p>Esta conta não pode conectar IAs ao IA Pixelmate.</p>');
     const hidden = Object.entries(params).map(([key, value]) => `<input type="hidden" name="${esc(key)}" value="${esc(value)}">`).join('');

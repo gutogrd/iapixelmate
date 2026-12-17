@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { loginUrlWithNext } from './login-next.js';
 import { createAuth } from './auth.js';
 import { createLimiter } from './ratelimit.js';
 import { createApi } from './revisions.js';
@@ -93,7 +94,7 @@ export function createApp({ config, storage, authOptions, studioOptions = {} }) 
       if (!user) {
         if (failed) return page(response, 503, 'Login indisponível', '<p>Não foi possível validar o login da GC agora. Tente de novo em instantes.</p>');
         if (path === '/' && request.method === 'GET') {
-          response.writeHead(302, { Location: config.loginUrl, 'Cache-Control': 'no-store' });
+          response.writeHead(302, { Location: loginUrlWithNext(config, request), 'Cache-Control': 'no-store' });
           return response.end();
         }
         response.writeHead(401, { 'Cache-Control': 'no-store' });

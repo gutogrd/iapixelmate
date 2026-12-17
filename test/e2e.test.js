@@ -52,7 +52,9 @@ async function fullFlow(t, mode) {
     await t.test('sem login: raiz redireciona para a Central e nada do editor abre', async () => {
       const root = await fetch(app.base + '/', { redirect: 'manual' });
       assert.equal(root.status, 302);
-      assert.equal(root.headers.get('location'), 'https://app.estrategiagc.com.br/login');
+      const where = new URL(root.headers.get('location'));
+      assert.equal(where.origin + where.pathname, 'https://app.estrategiagc.com.br/login');
+      assert.equal(where.searchParams.get('next'), app.base + '/');
       assert.equal((await fetch(app.base + '/editor.js')).status, 401);
       assert.equal((await fetch(app.base + '/demo/cafe-da-serra.jpg')).status, 401);
       const api = await fetch(app.base + '/api/projetos', { headers: { 'X-Pixelmate': '1' } });

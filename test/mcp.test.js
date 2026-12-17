@@ -131,6 +131,7 @@ test('OAuth + MCP + motor com o Supabase da VPS (dados [TESTE] apagados no fim)'
       assert.equal(anonymous.status, 200);
       const anonymousHtml = await anonymous.text();
       assert.match(anonymousHtml, /Entrar na Central/);
+      assert.match(anonymousHtml, /login?next=[^"]*oauth%2Fautorizar%3F/, 'o login volta para a tela de consentimento');
       assert.doesNotMatch(anonymousHtml, /name="decision"/, 'sem login não há botão de permitir');
       assert.equal((await fetch(app.base + '/oauth/autorizar?' + query, { headers: cliente })).status, 403);
       const consent = await fetch(app.base + '/oauth/autorizar?' + query, { headers: staff });
