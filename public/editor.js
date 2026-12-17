@@ -1,5 +1,5 @@
 import { setupDrawing } from './drawing.js';
-import { fetchRevision, setupHistory } from './history.js';
+import { fetchProjectImage, fetchRevision, fetchRevisionImage, setupHistory } from './history.js';
 import { maxElements, parseProject, reviewSelection } from './project.js';
 
 const byId = (id) => document.getElementById(id);
@@ -577,7 +577,7 @@ async function openVersion(key, result) {
   const version = draftVersion;
   const [metadata, imageResponse] = await Promise.all([
     fetchRevision(key),
-    fetchRevision(key, result ? '/resultado' : '/imagem'),
+    fetchRevisionImage(key, result ? '/resultado' : '/imagem'),
   ]);
   if (!metadata.ok) throw new Error('Não foi possível localizar a revisão com esta chave.');
   if (!imageResponse.ok) {
@@ -647,8 +647,8 @@ async function openProject(id) {
   const { review: raw, source } = await response.json();
   const review = parseProject(raw);
   const original = source
-    ? await fetchRevision(source.key, source.kind === 'resultado' ? '/resultado' : '/imagem')
-    : await fetch(path + '/imagem', { headers: { 'X-Pixelmate': '1' } });
+    ? await fetchRevisionImage(source.key, source.kind === 'resultado' ? '/resultado' : '/imagem')
+    : await fetchProjectImage(path);
   if (!original.ok) throw new Error('A imagem do projeto não está disponível.');
   const blob = await original.blob();
   const file = new File([blob], review.image, { type: blob.type });

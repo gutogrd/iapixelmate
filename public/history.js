@@ -3,8 +3,52 @@ const keyPattern = /^PM-[A-Za-z0-9_-]{22}$/;
 export function fetchRevision(key, suffix = '', options = {}) {
   return fetch('/api/revisoes' + suffix, {
     ...options,
-    headers: { Authorization: 'Bearer ' + key, ...options.headers },
+    headers: { 'X-Pixelmate': '1', Authorization: 'Bearer ' + key, ...options.headers },
   });
+}
+
+// Imagens vêm direto do Storage por link assinado de curta duração (sem passar pelo servidor do app).
+// Sem links (modo local em disco) cai na rota do próprio app.
+export async function fetchRevisionImage(key, suffix) {
+  const links = await fetchRevision(key, '/links').catch(() => null);
+  if (links?.ok) {
+    const data = await links.json();
+    const link = suffix === '/resultado' ? data.resultado : data.original;
+    if (link) return fetch(link.url);
+  }
+  return fetchRevision(key, suffix);
+}
+
+export async function fetchProjectImage(path) {
+  const links = await fetch(path + '/links', { headers: { 'X-Pixelmate': '1' } }).catch(() => null);
+  if (links?.ok) return fetch((await links.json()).entrance.url);
+  return fetch(path + '/imagem', { headers: { 'X-Pixelmate': '1' } });
+}
+
+async function downloadVersion(key, kind, report) {
+  const suffix = kind === 'resultado' ? '/resultado' : '/imagem';
+  const links = await fetchRevision(key, '/links').catch(() => null);
+  const data = links?.ok ? await links.json() : null;
+  const link = data && (kind === 'resultado' ? data.resultado : data.original);
+  if (link) {
+    // Link de download direto: o navegador do celular salva o arquivo em tamanho cheio.
+    const anchor = document.createElement('a');
+    anchor.href = link.downloadUrl;
+    anchor.rel = 'noopener';
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    return;
+  }
+  const response = await fetchRevision(key, suffix);
+  if (!response.ok) throw new Error('Esta versão ainda não tem essa imagem.');
+  const blob = await response.blob();
+  const anchor = document.createElement('a');
+  anchor.href = URL.createObjectURL(blob);
+  anchor.download = key + (kind === 'resultado' ? '-revisada' : '-original') + '.' + ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[blob.type] || 'png');
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(anchor.href), 10_000);
+  report('Download iniciado.');
 }
 
 function describeReview(review) {
@@ -64,6 +108,12 @@ export function setupHistory({ openVersion, openProject }) {
     time.dateTime = entry.date;
     time.textContent = dateFormat.format(new Date(entry.date));
     info.append(title, state, time);
+    if (entry.createdBy?.email) {
+      const author = document.createElement('span');
+      author.className = 'history-author';
+      author.textContent = 'por ' + entry.createdBy.email;
+      info.append(author);
+    }
     if (active?.key === entry.key) {
       const current = document.createElement('span');
       current.className = 'history-current';
@@ -84,7 +134,25 @@ export function setupHistory({ openVersion, openProject }) {
     resultButton.textContent = 'Abrir revisada';
     resultButton.disabled = !entry.applied;
     resultButton.addEventListener('click', () => void open(entry.key, true));
-    actions.append(original, resultButton);
+    const save = (kind) => async () => {
+      try {
+        await downloadVersion(entry.key, kind, report);
+      } catch (error) {
+        report(error.message || 'Não foi possível baixar.', true);
+      }
+    };
+    const downloadOriginal = document.createElement('button');
+    downloadOriginal.type = 'button';
+    downloadOriginal.className = 'button secondary';
+    downloadOriginal.textContent = 'Baixar original';
+    downloadOriginal.addEventListener('click', save('original'));
+    const downloadResult = document.createElement('button');
+    downloadResult.type = 'button';
+    downloadResult.className = 'button secondary';
+    downloadResult.textContent = 'Baixar revisada';
+    downloadResult.disabled = !entry.applied;
+    downloadResult.addEventListener('click', save('resultado'));
+    actions.append(original, resultButton, downloadOriginal, downloadResult);
 
     const details = document.createElement('details');
     details.open = expanded;

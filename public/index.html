@@ -8,6 +8,7 @@
   <link rel="icon" href="/pixelmate-symbol.png" type="image/png">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/editor.js"></script>
+  <script type="module" src="/account.js"></script>
 </head>
 <body>
   <main>
@@ -15,6 +16,10 @@
       <div>
         <h1>Revisão de imagem</h1>
         <p>Marque a imagem e escolha o que o ChatGPT deve revisar.</p>
+      </div>
+      <div class="account" id="account" hidden>
+        <span id="account-user" class="account-user"></span>
+        <button id="token-open" class="button secondary" type="button">Token do plugin</button>
       </div>
       <div class="brand">
         <img class="brand-symbol" src="/pixelmate-symbol.png" alt="" width="26" height="26">
@@ -136,5 +141,23 @@
       </section>
     </div>
   </main>
+  <dialog id="token-dialog" class="token-dialog" aria-labelledby="token-title">
+    <h2 id="token-title">Token pessoal do plugin</h2>
+    <p>O plugin do ChatGPT/Codex usa este token para enviar imagens ao IA Pixelmate em seu nome
+      (<code>PIXELMATE_TOKEN</code>). Ele vale por <span id="token-days">30</span> dias e você pode revogá-lo a qualquer momento.
+      O valor aparece uma única vez.</p>
+    <form id="token-form" class="review-actions">
+      <label class="visually-hidden" for="token-name">Nome do token</label>
+      <input id="token-name" maxlength="60" placeholder="Nome (ex.: Codex do meu PC)" autocomplete="off">
+      <button class="button primary" type="submit">Gerar token</button>
+    </form>
+    <div id="token-new" class="token-new" hidden>
+      <input id="token-value" readonly aria-label="Token gerado" spellcheck="false">
+      <button id="token-copy" class="button secondary" type="button">Copiar</button>
+    </div>
+    <ul id="token-list" class="token-list"></ul>
+    <p id="token-status" role="status" aria-live="polite"></p>
+    <button id="token-close" class="button secondary" type="button">Fechar</button>
+  </dialog>
 </body>
 </html>
