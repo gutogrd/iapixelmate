@@ -56,7 +56,8 @@ async function fullFlow(t, mode) {
       assert.equal(where.origin + where.pathname, 'https://app.estrategiagc.com.br/login');
       assert.equal(where.searchParams.get('next'), app.base + '/');
       assert.equal((await fetch(app.base + '/editor.js')).status, 401);
-      assert.equal((await fetch(app.base + '/demo/cafe-da-serra.jpg')).status, 401);
+      assert.equal((await fetch(app.base + '/editor.js')).status, 401);
+      for (const gone of ['/demo/cafe-da-serra.jpg', '/demo/marcacoes.json']) assert.equal((await fetch(app.base + gone, { headers: staff })).status, 404, gone + ' foi removido');
       const api = await fetch(app.base + '/api/projetos', { headers: { 'X-Pixelmate': '1' } });
       assert.equal(api.status, 401);
       assert.equal((await json(api)).login, 'https://app.estrategiagc.com.br/login');

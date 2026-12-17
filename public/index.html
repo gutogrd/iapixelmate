@@ -57,7 +57,15 @@
             </label>
             <div id="stage" class="stage" role="region" aria-label="Área de visualização da imagem" tabindex="0">
               <div class="stage-content">
-                <div id="empty">Abra uma imagem PNG, JPEG ou WebP.</div>
+                <div id="empty">
+                  <h2 class="empty-title">Nenhuma imagem aberta</h2>
+                  <p>Abra uma imagem PNG, JPEG ou WebP para marcar, ou continue um projeto do histórico.</p>
+                  <div class="empty-actions">
+                    <button id="empty-open" class="button" type="button">Abrir imagem</button>
+                    <button id="empty-history" class="button secondary" type="button">Histórico de projetos</button>
+                  </div>
+                  <p class="empty-hint">A IA também pode criar projetos pelo conector: <code>https://pixelmate.estrategiagc.com.br/mcp</code></p>
+                </div>
                 <div id="picture" hidden>
                   <img id="preview" alt="Imagem original em revisão" draggable="false">
                   <canvas id="drawing-layer" aria-hidden="true"></canvas>
@@ -69,7 +77,6 @@
         </div>
         <div class="canvas-footer">
           <span id="filename">Nenhuma imagem carregada</span>
-          <a id="demo-download" href="/demo/cafe-da-serra.jpg" download hidden>Baixar imagem de teste</a>
           <a id="image-download" class="button secondary" download hidden>Baixar imagem</a>
           <span id="counter"></span>
         </div>
@@ -125,7 +132,7 @@
       </footer>
       <section class="history-panel" aria-labelledby="history-title">
         <div class="history-heading">
-          <h2 id="history-title">Histórico de alterações</h2>
+          <h2 id="history-title" tabindex="-1">Histórico de alterações</h2>
           <button id="refresh-history" class="button secondary" type="button" hidden>Atualizar</button>
         </div>
         <p id="history-empty">As revisões aparecem aqui quando você gera uma chave.</p>

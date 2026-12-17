@@ -401,16 +401,15 @@ moveButton.addEventListener('click', () => {
   report('Arraste o elemento ou use as setas do teclado.');
 });
 
-function showImage(name, url, isDemo = false, file) {
+function showImage(name, url, file) {
   if (image) URL.revokeObjectURL(image.url);
   image = { name, url, file };
   preview.src = url;
-  byId('filename').textContent = isDemo ? 'Imagem de teste · Café da Serra' : name;
-  byId('demo-download').hidden = !isDemo;
+  byId('filename').textContent = name;
   const download = byId('image-download');
   download.href = url;
   download.download = name;
-  download.hidden = isDemo;
+  download.hidden = false;
   byId('draft-status').textContent = '';
   byId('picture').hidden = false;
   byId('empty').hidden = true;
@@ -440,6 +439,13 @@ function loadProject(next) {
   changed(false);
 }
 
+byId('empty-open').addEventListener('click', () => imageInput.click());
+byId('empty-history').addEventListener('click', () => {
+  const panel = document.querySelector('.history-panel');
+  panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  byId('history-title').focus({ preventScroll: true });
+});
+
 imageInput.addEventListener('change', async () => {
   const file = imageInput.files[0];
   imageInput.value = '';
@@ -464,7 +470,7 @@ imageInput.addEventListener('change', async () => {
     loadProject(parseProject({ version: 1, elements: [] }));
   }
   project.image ??= file.name;
-  showImage(file.name, url, false, file);
+  showImage(file.name, url, file);
   projectLocation();
   changed();
   report('Imagem aberta.');
@@ -636,7 +642,7 @@ async function openVersion(key, result) {
     throw error;
   }
   loadProject(result ? parseProject({ version: 1, image: name, elements: [] }) : review);
-  showImage(file.name, url, false, file);
+  showImage(file.name, url, file);
   image.projectId = metadata.headers.get('X-Pixelmate-Project');
   image.source = { key, kind: result ? 'resultado' : 'original' };
   projectLocation(image.projectId);
@@ -644,27 +650,6 @@ async function openVersion(key, result) {
   stage.scrollIntoView({ block: 'nearest' });
   if (result) report('Imagem revisada aberta. Você já pode iniciar uma nova avaliação.');
   return review;
-}
-
-async function loadDemo() {
-  const imageUrl = '/demo/cafe-da-serra.jpg';
-  const candidate = new Image();
-  candidate.src = imageUrl;
-  const version = draftVersion;
-  try {
-    const [response] = await Promise.all([fetch('/demo/marcacoes.json'), candidate.decode()]);
-    if (!response.ok) throw new Error('Marcações indisponíveis.');
-    const mapping = parseProject(await response.json());
-    if (imageRequest || projectRequest) return;
-    const edited = version !== draftVersion;
-    if (edited) mapping.generalInstruction = project.generalInstruction;
-    loadProject(mapping);
-    showImage(mapping.image, imageUrl, true);
-    if (edited) scheduleDraft();
-    else image.savedVersion = draftVersion;
-  } catch {
-    if (!imageRequest && !projectRequest) report('Não foi possível carregar o exemplo. Você pode abrir seus próprios arquivos.', true);
-  }
 }
 
 async function openProject(id) {
@@ -693,7 +678,7 @@ async function openProject(id) {
   }
   if (request !== imageRequest) return URL.revokeObjectURL(url);
   loadProject(review);
-  showImage(file.name, url, false, file);
+  showImage(file.name, url, file);
   Object.assign(image, { projectId: id, source, savedVersion: draftVersion });
   projectLocation(id);
   byId('draft-status').textContent = 'Projeto salvo no disco.';
@@ -703,6 +688,4 @@ const reviewHistory = setupHistory({ openVersion, openProject });
 const incomingProject = new URLSearchParams(location.search).get('projeto');
 if (incomingProject) {
   void openProject(incomingProject).catch((error) => report(error.message, true));
-} else {
-  void loadDemo();
 }

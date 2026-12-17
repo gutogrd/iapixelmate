@@ -77,7 +77,7 @@ Por padrão, o app cria `ia-pixelmate-dados/` ao lado da pasta do código. Para 
 ```text
 ia-pixelmate-dados/
   projetos/
-    cafe-da-serra-<id>/
+    foto-<id>/
       projeto.json
       rascunho.json
       entrada.png
