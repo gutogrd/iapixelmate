@@ -10,11 +10,13 @@
     "start": "node --env-file-if-exists=.env server.js",
     "dev": "node --watch --env-file-if-exists=.env server.js",
     "abrir": "node --env-file-if-exists=.env open-project.js",
-    "check": "node --check server.js && node --check revisions.js && node --check storage.js && node --check storage-common.js && node --check storage-disk.js && node --check storage-supabase.js && node --check open-project.js && node --check public/project.js && node --check public/drawing.js && node --check public/history.js && node --check public/editor.js && node --check public/account.js && node --check app.js && node --check auth.js && node --check config.js && node --check ratelimit.js && node --check plugins/ia-pixelmate/skills/ia-pixelmate/scripts/pixelmate.mjs",
-    "test": "node --test test/*.test.js"
+    "check": "find . -path ./node_modules -prune -o \\( -name '*.js' -o -name '*.mjs' \\) -print | xargs -n1 node --check",
+    "test": "node --test --test-concurrency=1 test/*.test.js"
   },
   "dependencies": {
     "@supabase/ssr": "^0.5.2",
-    "@supabase/supabase-js": "^2.112.4"
+    "@supabase/supabase-js": "^2.112.4",
+    "fontkit": "^3.1.1",
+    "sharp": "^0.35.6"
   }
 }

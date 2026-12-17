@@ -9,8 +9,10 @@ services:
       HOST: 0.0.0.0
       PORT: "3000"
       TRUST_PROXY: "1"
-    mem_limit: 256m
-    cpus: 0.5
+    # 512m: o motor de camadas renderiza até 16 MP (cada passo guarda a imagem inteira em RGBA = 64 MB); medido ~365-395 MiB de pico
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1.0
     read_only: true
     tmpfs:
       - /tmp

@@ -20,6 +20,7 @@
       <div class="account" id="account" hidden>
         <span id="account-user" class="account-user"></span>
         <button id="token-open" class="button secondary" type="button">Token do plugin</button>
+        <button id="ai-open" class="button secondary" type="button" hidden>Conexões de IA</button>
       </div>
       <div class="brand">
         <img class="brand-symbol" src="/pixelmate-symbol.png" alt="" width="26" height="26">
@@ -158,6 +159,16 @@
     <ul id="token-list" class="token-list"></ul>
     <p id="token-status" role="status" aria-live="polite"></p>
     <button id="token-close" class="button secondary" type="button">Fechar</button>
+  </dialog>
+  <dialog id="ai-dialog" class="token-dialog" aria-labelledby="ai-title">
+    <h2 id="ai-title">Conexões de IA</h2>
+    <p>Para usar o IA Pixelmate no Claude ou no ChatGPT (inclusive no celular), adicione um conector personalizado com o endereço
+      <code id="ai-url"></code> e entre com o login da GC quando pedir. Cada conexão aparece abaixo e pode ser desligada a qualquer momento.</p>
+    <ul id="ai-list" class="token-list"></ul>
+    <h3 class="ai-sub">Uso recente</h3>
+    <ul id="ai-log" class="token-list"></ul>
+    <p id="ai-status" role="status" aria-live="polite"></p>
+    <button id="ai-close" class="button secondary" type="button">Fechar</button>
   </dialog>
 </body>
 </html>

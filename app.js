@@ -3,6 +3,9 @@ import { readFile } from 'node:fs/promises';
 import { createAuth } from './auth.js';
 import { createLimiter } from './ratelimit.js';
 import { createApi } from './revisions.js';
+import { createStudio } from './studio.js';
+import { createOAuth } from './oauth.js';
+import { createMcp } from './mcp.js';
 
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -12,6 +15,7 @@ const assets = new Map([
   ['/history.js', ['history.js', 'text/javascript; charset=utf-8']],
   ['/project.js', ['project.js', 'text/javascript; charset=utf-8']],
   ['/account.js', ['account.js', 'text/javascript; charset=utf-8']],
+  ['/enviar.js', ['enviar.js', 'text/javascript; charset=utf-8']],
   ['/gc-logo.png', ['gc-logo.png', 'image/png']],
   ['/pixelmate-symbol.png', ['pixelmate-symbol.png', 'image/png']],
   ['/fonts/inter.woff2', ['fonts/inter.woff2', 'font/woff2']],
@@ -35,12 +39,21 @@ function page(response, status, title, body) {
 }
 
 /** Monta o servidor HTTP (sem escutar). `storage` e `config` vêm de fora para permitir testes. */
-export function createApp({ config, storage, authOptions }) {
+export function createApp({ config, storage, authOptions, studioOptions = {} }) {
   const auth = createAuth(config, authOptions);
   const limiter = createLimiter({
     failures: config.rateFailures, windowMs: config.rateWindowMinutes * 60_000, perMinute: config.rateRequestsPerMinute,
   });
   const api = createApi({ storage, auth, config, limiter });
+  // IA como diretor (motor de camadas + MCP com OAuth): só com armazenamento Supabase.
+  let oauth = null;
+  let mcp = null;
+  let studio = null;
+  if (storage.supportsAi) {
+    studio = createStudio({ storage, config, ...studioOptions });
+    oauth = createOAuth({ storage, auth, config, limiter });
+    mcp = createMcp({ storage, studio, config, oauth, limiter, fetchImage: studioOptions.fetchImage });
+  }
 
   const server = createServer(async (request, response) => {
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -54,10 +67,27 @@ export function createApp({ config, storage, authOptions }) {
       response.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
       return response.end('ok');
     }
+    if (oauth && (path === '/mcp' || path.startsWith('/oauth/') || path.startsWith('/.well-known/'))) {
+      try {
+        const ip = clientIp(request, config);
+        if (path === '/mcp' && request.method !== 'OPTIONS') return await mcp.handle(request, response, ip);
+        if (await oauth.handle(request, response, path, ip)) return;
+      } catch (error) {
+        console.error('Erro em OAuth/MCP:', error.code || error.name, error.message);
+        if (!response.headersSent) {
+          response.writeHead(500, { 'Content-Type': 'application/json' });
+          response.end(JSON.stringify({ error: 'Erro interno.' }));
+        }
+        return;
+      }
+      response.writeHead(404, { 'Content-Type': 'application/json' });
+      return response.end(JSON.stringify({ error: 'Rota não encontrada.' }));
+    }
     if (request.url.startsWith('/api/')) return api(request, response, { ip: clientIp(request, config) });
 
     // Páginas e arquivos do editor: só a equipe logada na Central.
-    const asset = request.method === 'GET' && assets.get(path);
+    const upload = request.method === 'GET' && storage.supportsAi && /^\/enviar\/[a-z0-9-]+$/.test(path) ? ['enviar.html', 'text/html; charset=utf-8'] : null;
+    const asset = request.method === 'GET' && (upload || assets.get(path));
     try {
       const { user, failed } = await auth.session(request, response);
       if (!user) {
@@ -90,5 +120,5 @@ export function createApp({ config, storage, authOptions }) {
       }
     }
   });
-  return { server, auth, limiter };
+  return { server, auth, limiter, studio, oauth, mcp };
 }

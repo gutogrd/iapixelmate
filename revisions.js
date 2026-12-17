@@ -100,6 +100,20 @@ export function createApi({ storage, auth, config, limiter, maxUploads = 1 }) {
     if (request.headers['x-pixelmate'] !== '1' || request.headers['sec-fetch-site'] === 'cross-site') {
       return send(response, 403, { error: 'Abra o IA Pixelmate para gerar uma chave de revisão.' });
     }
+    if (type.toLowerCase().startsWith('application/json') && !draft && storage.saveRevisionFromProject) {
+      // Sem reenviar a imagem: o servidor copia, dentro do armazenamento, a imagem que o projeto já tem.
+      const body = await jsonBody(request, maxProject + 1024);
+      let review;
+      try {
+        review = reviewSelection(parseProject(body?.review));
+        if (!review.image || (!review.generalInstruction && !review.elements.length) || !projectPattern.test(body?.projectId ?? '')) throw new Error('inválido');
+      } catch {
+        return send(response, 400, { error: 'Envie a revisão (com pelo menos um elemento ligado ou instrução geral) e o projectId.' });
+      }
+      const created = await storage.saveRevisionFromProject(review, body.projectId, who.user);
+      audit('chave_gerada', { user: who.user.email, via: who.via, projeto: created.projectId });
+      return send(response, 201, created);
+    }
     if (!type.toLowerCase().startsWith('multipart/form-data;')) {
       return send(response, 415, { error: 'Formulário de revisão inválido.' });
     }
@@ -152,6 +166,44 @@ export function createApi({ storage, auth, config, limiter, maxUploads = 1 }) {
     response.end();
   }
 
+  async function handleExtras(request, response, who, id, rest) {
+    if (!storage.supportsAi) return send(response, 501, { error: 'Este recurso exige o armazenamento Supabase.' });
+    if (rest === '/resumo' && request.method === 'GET') {
+      const project = await storage.getProject(id);
+      return send(response, 200, { id: project.id, name: project.name, hasEntrance: Boolean(project.entrancePath) });
+    }
+    if (request.method !== 'POST') return send(response, 404, { error: 'Rota não encontrada.' });
+    const body = await jsonBody(request);
+    if (!extensionNames[body?.contentType]) return send(response, 400, { error: 'Informe contentType PNG, JPEG ou WebP.' });
+    if (rest === '/imagem/link') {
+      return send(response, 200, { upload: await storage.renewEntranceUpload(id, body.contentType) });
+    }
+    if (rest === '/anexos') {
+      const prepared = await storage.prepareAssetUpload(id, String(body.name ?? 'anexo'), body.contentType, who.user);
+      audit('anexo_link_envio', { user: who.user.email, via: who.via, projeto: id });
+      return send(response, 201, prepared);
+    }
+    const confirm = rest.match(/^\/anexos\/([0-9a-f-]{36})\/confirmar$/);
+    if (confirm) return send(response, 200, await storage.confirmAssetUpload(id, confirm[1], body.contentType));
+    return send(response, 404, { error: 'Rota não encontrada.' });
+  }
+
+  async function handleConnections(request, response, who) {
+    if (!storage.supportsAi) return send(response, 501, { error: 'Este recurso exige o armazenamento Supabase.' });
+    if (who.via !== 'sessao') return send(response, 403, { error: 'As conexões de IA só podem ser gerenciadas pelo navegador, com o login da GC.' });
+    const id = request.url.match(/^\/api\/conexoes\/([0-9a-f-]{36})$/)?.[1];
+    if (request.method === 'GET' && request.url === '/api/conexoes') {
+      const [connections, log] = await Promise.all([storage.listMcpGrants(who.user.id), storage.listMcpLog({ userId: who.user.id, limit: 20 })]);
+      return send(response, 200, { connections, log });
+    }
+    if (request.method === 'DELETE' && id) {
+      const count = await storage.revokeMcpGrant(id, who.user.id);
+      if (count) audit('conexao_ia_revogada', { user: who.user.email, conexao: id });
+      return send(response, count ? 200 : 404, count ? { revoked: true } : { error: 'Conexão não encontrada.' });
+    }
+    return send(response, 404, { error: 'Rota não encontrada.' });
+  }
+
   async function handleProject(request, response, who) {
     if (request.url === '/api/projetos/upload-link' && request.method === 'POST') {
       if (!signed) return noLinks(response);
@@ -171,6 +223,11 @@ export function createApi({ storage, auth, config, limiter, maxUploads = 1 }) {
     if (request.url === '/api/projetos') {
       if (request.method === 'GET') return send(response, 200, { projects: await storage.listProjects() });
       if (request.method === 'POST') return createRevision(request, response, who, true);
+    }
+    const more = request.url.match(/^\/api\/projetos\/([^/]+)(\/resumo|\/imagem\/link|\/anexos(?:\/[0-9a-f-]{36}\/confirmar)?)$/);
+    if (more) {
+      if (!projectPattern.test(more[1])) return send(response, 404, { error: 'Projeto não encontrado.' });
+      return handleExtras(request, response, who, more[1], more[2]);
     }
     const route = request.url.match(/^\/api\/projetos\/([^/]+)(\/imagem|\/links|\/imagem\/confirmar)?$/);
     if (!route || !projectPattern.test(route[1])) return send(response, 404, { error: 'Projeto não encontrado.' });
@@ -377,9 +434,15 @@ export function createApi({ storage, auth, config, limiter, maxUploads = 1 }) {
         if (!user.staff) return send(response, 403, { error: 'Este login não tem acesso ao IA Pixelmate.' });
         return send(response, 200, {
           name: user.name, email: user.email, role: user.role, keyTtlDays: config.keyTtlDays, tokenTtlDays: config.tokenTtlDays,
+          links: signed, ai: Boolean(storage.supportsAi),
         });
       }
       const projectRequest = request.url === '/api/projetos' || request.url.startsWith('/api/projetos/');
+      if (path === '/api/conexoes' || path.startsWith('/api/conexoes/')) {
+        const who = await principal(request, response, ip);
+        if (!who) return;
+        return await handleConnections(request, response, who);
+      }
       if (projectRequest || tokenRoute.test(path) || (request.method === 'POST' && request.url === '/api/revisoes')) {
         const who = await principal(request, response, ip);
         if (!who) return;

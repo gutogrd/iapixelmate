@@ -28,3 +28,7 @@ O servidor do editor precisa estar rodando com Node.js 22 ou superior. No checko
 - “Aplica a revisão pendente deste projeto e devolve a imagem ao editor.”
 
 A geração e a edição usam as ferramentas de imagem disponíveis no chat. A skill transporta os arquivos entre o chat e o editor. As imagens, os rascunhos e as revisões continuam no diretório local de dados do IA Pixelmate.
+
+## Conector MCP (Claude e ChatGPT, inclusive no celular)
+
+Além do plugin local, o IA Pixelmate da equipe GC oferece um conector MCP remoto em `https://pixelmate.estrategiagc.com.br/mcp`. Adicione-o como conector personalizado no claude.ai ou no ChatGPT e entre com o login da GC. Com ele a IA lê os projetos, importa imagens por link, edita por camadas (texto, formas, logo, recorte, formato, cor) e devolve links da imagem em tamanho real. As ferramentas `pendencias`, `ler_revisao` e `devolver_resultado` cobrem o mesmo fluxo de revisão do plugin. Veja o README do projeto para os detalhes e para desconectar em **Conexões de IA**.

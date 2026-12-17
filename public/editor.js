@@ -98,6 +98,10 @@ function scheduleDraft(immediate = false) {
   else saveTimer = setTimeout(() => { void persistDraft(target).catch(() => {}); }, 450);
 }
 
+// Com armazenamento Supabase o navegador envia a imagem por link assinado (o servidor informa em /api/me).
+const directUploads = fetch('/api/me', { headers: { 'X-Pixelmate': '1' } })
+  .then((response) => (response.ok ? response.json() : {})).then((me) => Boolean(me.links)).catch(() => false);
+
 function persistDraft(target) {
   const task = saveQueue.then(async () => {
     if (!target || target !== image || target.savedVersion === draftVersion
@@ -112,16 +116,32 @@ function persistDraft(target) {
         body: JSON.stringify({ review, source: target.source }),
       });
     } else {
-      const form = new FormData();
-      form.set('review', JSON.stringify(review));
       const file = target.file ?? await fetch(target.url).then((original) => {
         if (!original.ok) throw new Error('Imagem original indisponível.');
         return original.blob();
       });
-      form.set('image', file, target.name);
-      response = await fetch('/api/projetos', {
-        method: 'POST', headers: { 'X-Pixelmate': '1' }, body: form,
-      });
+      const type = file.type;
+      if (await directUploads && ['image/png', 'image/jpeg', 'image/webp'].includes(type)) {
+        // A imagem sobe direto ao armazenamento por link assinado, sem passar pelo servidor do app.
+        const prepared = await fetch('/api/projetos/upload-link', {
+          method: 'POST', headers: { 'X-Pixelmate': '1', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ review, contentType: type }),
+        });
+        const link = await prepared.json();
+        if (!prepared.ok) throw new Error(link.error || 'Não foi possível preparar o envio da imagem.');
+        const sent = await fetch(link.upload.url, { method: 'PUT', headers: { 'Content-Type': type }, body: file });
+        if (!sent.ok) throw new Error('Não foi possível enviar a imagem ao armazenamento.');
+        response = await fetch('/api/projetos/' + link.projectId + '/imagem/confirmar', {
+          method: 'POST', headers: { 'X-Pixelmate': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ contentType: type }),
+        });
+      } else {
+        const form = new FormData();
+        form.set('review', JSON.stringify(review));
+        form.set('image', file, target.name);
+        response = await fetch('/api/projetos', {
+          method: 'POST', headers: { 'X-Pixelmate': '1' }, body: form,
+        });
+      }
     }
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Não foi possível salvar o projeto.');
@@ -515,22 +535,32 @@ keyButton.addEventListener('click', async () => {
   try {
     await persistDraft(originalImage);
     if (version !== draftVersion) throw new Error('O rascunho mudou. Gere a chave novamente.');
-    const data = new FormData();
     const snapshot = reviewData();
-    data.set('review', JSON.stringify(snapshot));
-    if (originalImage.projectId) data.set('projectId', originalImage.projectId);
-    if (originalImage.file) {
-      data.set('image', originalImage.file);
+    let response;
+    if (originalImage.projectId && await directUploads) {
+      // O servidor copia a imagem do projeto dentro do armazenamento: nenhum byte de imagem passa de novo pelo app.
+      response = await fetch('/api/revisoes', {
+        method: 'POST',
+        headers: { 'X-Pixelmate': '1', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ review: snapshot, projectId: originalImage.projectId }),
+      });
     } else {
-      const original = await fetch(originalImage.url);
-      if (!original.ok) throw new Error('Não foi possível ler a imagem original.');
-      data.set('image', await original.blob(), originalImage.name);
+      const data = new FormData();
+      data.set('review', JSON.stringify(snapshot));
+      if (originalImage.projectId) data.set('projectId', originalImage.projectId);
+      if (originalImage.file) {
+        data.set('image', originalImage.file);
+      } else {
+        const original = await fetch(originalImage.url);
+        if (!original.ok) throw new Error('Não foi possível ler a imagem original.');
+        data.set('image', await original.blob(), originalImage.name);
+      }
+      response = await fetch('/api/revisoes', {
+        method: 'POST',
+        headers: { 'X-Pixelmate': '1' },
+        body: data,
+      });
     }
-    const response = await fetch('/api/revisoes', {
-      method: 'POST',
-      headers: { 'X-Pixelmate': '1' },
-      body: data,
-    });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Não foi possível gerar a chave.');
     if (image === originalImage) image.projectId = result.projectId;

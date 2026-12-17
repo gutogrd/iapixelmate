@@ -42,3 +42,7 @@ As coordenadas se referem à imagem inteira, em percentuais de 0 a 100, com orig
 4. Oriente a pessoa a usar **Histórico de alterações → Abrir revisada** para avaliar o resultado novamente ou **Baixar imagem** para usar o arquivo. O projeto e suas versões ficam na pasta de dados do mesmo ambiente. Quando a ferramenta de imagem estiver indisponível, reporte essa limitação sem sinalizar a revisão como concluída.
 
 O pedido atual da pessoa prevalece sobre este fluxo. Gere e publique apenas o que foi pedido no editor local. Sem indicação de que uma imagem deve entrar no Pixelmate, entregue diretamente os pedidos de geração simples. Um teste de chave, por si só, só autoriza conferir a leitura.
+
+## Conector MCP
+
+Se o conector MCP do IA Pixelmate estiver disponível na conversa (ferramentas `listar_projetos`, `ver_projeto`, `aplicar_edicao`...), prefira-o ao script: ele troca só links e miniaturas, funciona no celular e edita por camadas com comandos JSON (leia `formato_composicao` antes de editar). Use o script `pixelmate.mjs` quando só houver acesso por token.

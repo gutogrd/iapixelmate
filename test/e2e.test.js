@@ -282,7 +282,8 @@ test('modo de teste do login nunca existe em produção', () => {
   assert.equal(loadConfig({}).authMode, 'none');
   assert.equal(loadConfig({}).storageMode, 'disk');
   assert.equal(loadConfig({}).keyTtlDays, 0, 'modo local em disco não expira chaves');
-  assert.equal(loadConfig({ PIXELMATE_SUPABASE_URL: 'http://kong:8000', CORE_SUPABASE_URL: 'a', CORE_SUPABASE_ANON_KEY: 'b' }).keyTtlDays, 7);
+  assert.equal(loadConfig({ PIXELMATE_SUPABASE_URL: 'http://kong:8000', CORE_SUPABASE_URL: 'a', CORE_SUPABASE_ANON_KEY: 'b', CORE_SUPABASE_SERVICE_KEY: 'c' }).keyTtlDays, 7);
+  assert.throws(() => loadConfig({ CORE_SUPABASE_URL: 'a', CORE_SUPABASE_ANON_KEY: 'b' }), /CORE_SUPABASE_SERVICE_KEY/);
 });
 
 test('login da GC (cookie gc-auth): regras de acesso com o Supabase do Core simulado', async () => {
@@ -307,7 +308,7 @@ test('login da GC (cookie gc-auth): regras de acesso com o Supabase do Core simu
     };
   };
   const app = await start({
-    PIXELMATE_AUTH: 'core', PIXELMATE_TEST_AUTH: undefined, CORE_SUPABASE_URL: 'https://core.test', CORE_SUPABASE_ANON_KEY: 'anon',
+    PIXELMATE_AUTH: 'core', PIXELMATE_TEST_AUTH: undefined, CORE_SUPABASE_URL: 'https://core.test', CORE_SUPABASE_ANON_KEY: 'anon', CORE_SUPABASE_SERVICE_KEY: 'svc',
   }, 'disk', { clientFactory });
   try {
     const get = (path, cookie, headers = {}) => fetch(app.base + path, { redirect: 'manual', headers: { ...(cookie ? { Cookie: 'gc-auth=' + cookie } : {}), ...headers } });

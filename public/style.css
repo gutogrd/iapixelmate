@@ -392,3 +392,14 @@ textarea { width: 100%; border: 1px solid var(--border); border-radius: var(--ra
   .token-new { flex-direction: column; }
   .token-dialog { padding: var(--space-4); }
 }
+
+/* Conexões de IA e páginas simples (consentimento, envio por celular) */
+.ai-sub { margin: var(--space-4) 0 0; font-size: 15px; }
+#ai-url, #ai-dialog code { word-break: break-all; }
+.plain { max-width: 560px; margin: 0 auto; padding: var(--space-6) var(--space-4); color: var(--text); }
+.plain h1 { font-size: 22px; line-height: 30px; }
+.plain a.button { display: inline-flex; text-decoration: none; }
+.consent-box { margin: var(--space-4) 0; padding: var(--space-4); background: var(--surface-200); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.consent-box ul { padding-left: 20px; margin: var(--space-2) 0; }
+.upload-zone { display: grid; gap: var(--space-3); margin: var(--space-4) 0; }
+.upload-zone input[type=file] { width: 100%; padding: var(--space-4); background: var(--surface-200); border: 1px dashed var(--border); border-radius: var(--radius-lg); color: var(--text); }

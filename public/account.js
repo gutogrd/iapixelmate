@@ -45,8 +45,55 @@ if (response?.ok) {
     byId('account-user').title = 'Papel: ' + me.role;
     byId('token-days').textContent = me.tokenTtlDays;
     byId('account').hidden = false;
+    if (me.ai) {
+      byId('ai-open').hidden = false;
+      byId('ai-url').textContent = location.origin + '/mcp';
+    }
   }
 }
+
+const aiStatus = byId('ai-status');
+const aiDialog = byId('ai-dialog');
+const timeFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
+async function loadConnections() {
+  const result = await fetch('/api/conexoes', { headers });
+  if (!result.ok) { aiStatus.textContent = 'Não foi possível listar as conexões.'; return; }
+  const { connections, log } = await result.json();
+  byId('ai-list').replaceChildren(...(connections.length ? connections : [null]).map((connection) => {
+    const item = document.createElement('li');
+    if (!connection) { item.textContent = 'Nenhuma IA conectada ainda.'; return item; }
+    const label = document.createElement('span');
+    label.textContent = connection.name;
+    const detail = document.createElement('small');
+    detail.textContent = ' · conectada em ' + dateFormat.format(new Date(connection.createdAt));
+    label.append(detail);
+    const revoke = document.createElement('button');
+    revoke.type = 'button';
+    revoke.className = 'button danger';
+    revoke.textContent = 'Desconectar';
+    revoke.addEventListener('click', async () => {
+      revoke.disabled = true;
+      const done = await fetch('/api/conexoes/' + connection.grantId, { method: 'DELETE', headers });
+      aiStatus.textContent = done.ok ? 'Conexão desligada.' : 'Não foi possível desligar.';
+      void loadConnections();
+    });
+    item.append(label, revoke);
+    return item;
+  }));
+  byId('ai-log').replaceChildren(...(log.length ? log : [null]).map((entry) => {
+    const item = document.createElement('li');
+    item.textContent = entry ? timeFormat.format(new Date(entry.at)) + ' · ' + (entry.client || 'IA') + ' · ' + entry.tool + (entry.ok ? '' : ' (erro)') : 'Sem uso ainda.';
+    return item;
+  }));
+}
+
+byId('ai-open').addEventListener('click', () => {
+  aiStatus.textContent = '';
+  aiDialog.showModal();
+  void loadConnections();
+});
+byId('ai-close').addEventListener('click', () => aiDialog.close());
 
 byId('token-open').addEventListener('click', () => {
   byId('token-new').hidden = true;
