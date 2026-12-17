@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { createStaffLookup } from './core.js';
 
 export const tokenPattern = /^PMT-[A-Za-z0-9_-]{32}$/;
 
@@ -37,7 +38,7 @@ function serializeCookie({ name, value, options = {} }) {
  * - none: uso local em 127.0.0.1 (um usuário, sem login), como era.
  * - test: SÓ fora de produção (loadConfig recusa em produção); o usuário vem do cabeçalho X-Test-User.
  */
-export function createAuth(config, { clientFactory, now = () => Date.now() } = {}) {
+export function createAuth(config, { clientFactory, staffLookup: injectedLookup, now = () => Date.now() } = {}) {
   const sessions = new Map(); // hash do cookie -> { until, value }
   const inflight = new Map();
 
@@ -47,6 +48,15 @@ export function createAuth(config, { clientFactory, now = () => Date.now() } = {
     staff2: { id: 'teste-staff-2', email: 'staff2@gc.test', name: '[TESTE] Equipe 2', role: 'colaborador', staff: true },
     cliente: { id: 'teste-cliente-1', email: 'cliente@gc.test', name: '[TESTE] Cliente', role: 'client', staff: false },
   };
+
+  // Revalidação do papel (tokens PMT e MCP): consulta o Core com cache curto. Em teste/local usa os usuários conhecidos.
+  const demoted = new Set();
+  const staffLookup = injectedLookup ?? (config.authMode === 'core'
+    ? createStaffLookup(config, { ttlMs: (config.staffCacheSeconds ?? 300) * 1000 })
+    : async (userId) => {
+      const known = Object.values(testUsers).find((user) => user.id === userId) ?? (userId === localUser.id ? localUser : null);
+      return known ? { staff: known.staff && !demoted.has(userId), role: known.role, name: known.name, email: known.email } : null;
+    });
 
   async function coreSession(request) {
     const cookies = parseCookies(request.headers.cookie).filter(({ name }) =>
@@ -123,9 +133,12 @@ export function createAuth(config, { clientFactory, now = () => Date.now() } = {
     if (!tokenPattern.test(match[1])) return { invalid: true };
     const row = await storage.findToken(hashToken(match[1]));
     if (!row || row.revokedAt || new Date(row.expiresAt).getTime() <= now()) return { invalid: true };
+    // A pessoa que gerou o token precisa continuar na equipe (consulta ao Core com cache de ~5 min).
+    const who = await staffLookup(row.userId);
+    if (!who?.staff) return { invalid: true };
     void storage.touchToken(row.id).catch(() => {});
-    return { user: { id: row.userId, email: row.email, name: row.email, role: 'token', staff: true }, token: row };
+    return { user: { id: row.userId, email: row.email, name: who.name || row.email, role: who.role ?? 'token', staff: true }, token: row };
   }
 
-  return { session, bearerToken, localUser, testUsers };
+  return { session, bearerToken, staffLookup, localUser, testUsers, demoted };
 }

@@ -35,6 +35,9 @@ export function loadConfig(env = process.env) {
   if (authMode === 'core' && (!env.CORE_SUPABASE_URL || !env.CORE_SUPABASE_ANON_KEY)) {
     throw new Error('Configure CORE_SUPABASE_URL e CORE_SUPABASE_ANON_KEY para o login da GC.');
   }
+  if (authMode === 'core' && !env.CORE_SUPABASE_SERVICE_KEY) {
+    throw new Error('Configure CORE_SUPABASE_SERVICE_KEY (leitura de profiles/usuários no Core) para revalidar tokens da equipe.');
+  }
   const keyDefault = storageMode === 'supabase' ? 7 : 0;
   return {
     production,
@@ -45,7 +48,15 @@ export function loadConfig(env = process.env) {
     storageOrigin: storageMode === 'supabase' && (env.PIXELMATE_SUPABASE_PUBLIC_URL || env.PIXELMATE_SUPABASE_URL)
       ? new URL(env.PIXELMATE_SUPABASE_PUBLIC_URL || env.PIXELMATE_SUPABASE_URL).origin : undefined,
     authMode,
-    core: { url: env.CORE_SUPABASE_URL, anonKey: env.CORE_SUPABASE_ANON_KEY },
+    core: { url: env.CORE_SUPABASE_URL, anonKey: env.CORE_SUPABASE_ANON_KEY, serviceKey: env.CORE_SUPABASE_SERVICE_KEY },
+    publicUrl: (env.PIXELMATE_PUBLIC_URL || '').replace(/\/+$/, '') || undefined,
+    maxFileBytes: integer(env.PIXELMATE_MAX_FILE_BYTES, 200 * 1024 ** 2, 1024, 5 * 1024 ** 3),
+    importMaxBytes: integer(env.PIXELMATE_IMPORT_MAX_BYTES, 25 * 1024 ** 2, 1024, 200 * 1024 ** 2),
+    renderInputMaxBytes: integer(env.PIXELMATE_RENDER_INPUT_MAX_BYTES, 60 * 1024 ** 2, 1024, 400 * 1024 ** 2),
+    renderTimeoutMs: integer(env.PIXELMATE_RENDER_TIMEOUT_MS, 30000, 1000, 120000),
+    cleanupEveryHours: integer(env.PIXELMATE_CLEANUP_EVERY_HOURS, 6, 1, 168),
+    cleanupOlderThanHours: integer(env.PIXELMATE_CLEANUP_OLDER_THAN_HOURS, 24, 1, 720),
+    staffCacheSeconds: integer(env.PIXELMATE_STAFF_CACHE_SECONDS, 300, 1, 3600),
     cookie: {
       name: env.AUTH_COOKIE_NAME || 'gc-auth',
       domain: env.AUTH_COOKIE_DOMAIN === undefined ? '.estrategiagc.com.br' : env.AUTH_COOKIE_DOMAIN || undefined,

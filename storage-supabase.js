@@ -1,3 +1,4 @@
+import { createAiStorage } from './storage-supabase-ai.js';
 import {
   author, extensions, imageType, keyPattern, newKey, newProjectId, notFound, projectPattern,
 } from './storage-common.js';
@@ -257,7 +258,8 @@ export function createSupabaseStorage({
     const sb = await db();
     const project = check(await sb.from('pixelmate_projects').select('entrance_path').eq('id', id).maybeSingle(), 'ler projeto');
     const versions = check(await sb.from('pixelmate_versions').select('original_path, result_path').eq('project_id', id), 'ler versões');
-    await removeFiles([project?.entrance_path, ...versions.flatMap((v) => [v.original_path, v.result_path])]);
+    const extra = adapter.listAll ? await adapter.listAll('projetos/' + id) : [];
+    await removeFiles([project?.entrance_path, ...versions.flatMap((v) => [v.original_path, v.result_path]), ...extra]);
     check(await sb.from('pixelmate_projects').delete().eq('id', id).select('id'), 'apagar projeto');
   }
 
@@ -471,7 +473,7 @@ export function createSupabaseStorage({
     check(await sb.from('pixelmate_tokens').delete().eq('user_id', userId).select('id'), 'apagar tokens');
   }
 
-  return {
+  const adapter = {
     kind: 'supabase',
     createDraftProject, readDraftEntrance, readDraft, saveDraft, saveRevision, findVersion, readReview, readOriginal,
     readResult, hasResult, saveResult, activateVersion, listProjects, removeProject, migrateLegacy: async () => {},
@@ -479,4 +481,9 @@ export function createSupabaseStorage({
     saveComposition, readComposition, listCompositions,
     fileLink, entranceLink, prepareResultUpload, confirmResultUpload, prepareEntranceUpload, confirmEntranceUpload, fileExt,
   };
+  adapter.supportsAi = true;
+  Object.assign(adapter, createAiStorage({
+    db, check, fail, projectRow, versionRow, removeFiles, bucket, internalBase, signUpload, verifyObject,
+  }, adapter));
+  return adapter;
 }
